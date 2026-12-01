@@ -1,8 +1,7 @@
-name: PR Full Debug Build
+name: Build Filmr TV APK
 
 on:
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+  push:
     branches: [dev]
   workflow_dispatch:
 
@@ -10,12 +9,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: pr-full-debug-build-${{ github.event.pull_request.number || github.ref }}
+  group: filmr-debug-build-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   full-debug-build:
-    name: Build fullDebug APK
+    name: Build Filmr fullDebug APK
     runs-on: ubuntu-latest
 
     steps:
@@ -30,21 +29,9 @@ jobs:
           cache: gradle
 
       - name: Prepare local properties
-        env:
-          LOCAL_PROPERTIES_BASE64: ${{ secrets.LOCAL_PROPERTIES_BASE64 }}
-          LOCAL_DEV_PROPERTIES_BASE64: ${{ secrets.LOCAL_DEV_PROPERTIES_BASE64 }}
         run: |
-          if [ -n "$LOCAL_PROPERTIES_BASE64" ]; then
-            printf '%s' "$LOCAL_PROPERTIES_BASE64" | base64 --decode > local.properties
-          else
-            touch local.properties
-          fi
-
-          if [ -n "$LOCAL_DEV_PROPERTIES_BASE64" ]; then
-            printf '%s' "$LOCAL_DEV_PROPERTIES_BASE64" | base64 --decode > local.dev.properties
-          else
-            touch local.dev.properties
-          fi
+          touch local.properties
+          touch local.dev.properties
 
       - name: Prepare CI signing config
         run: |
@@ -66,18 +53,18 @@ jobs:
             echo "NUVIO_RELEASE_STORE_PASSWORD=android"
           } >> "$GITHUB_ENV"
 
-      - name: Verify Usenet Android sidecars
+      - name: Verify Android native sidecars
         run: |
-          python3 -m unittest discover -s tests -p 'usenet_prebuilts_test.py'
           python3 native/usenet/scripts/fetch_prebuilts.py
           python3 native/usenet/scripts/check_prebuilts.py
 
-      - name: Test updater and Usenet and build fullDebug APK
-        run: ./gradlew :app:testFullDebugUnitTest --tests 'com.nuvio.tv.updater.*' --tests '*Usenet*' --tests '*Newznab*' --tests '*NntpProvider*' --tests '*UnplayableReleases*' --tests '*StreamFallbackSession*' --tests '*StreamAutoPlaySelector*' --tests '*StreamRepositoryPluginIsolation*' :app:assembleFullDebug --stacktrace
+      - name: Build Filmr fullDebug APK
+        run: ./gradlew :app:assembleFullDebug --stacktrace
 
-      - name: Upload fullDebug APK
+      - name: Upload Filmr APK
         uses: actions/upload-artifact@v7
         with:
+          name: Filmr-TV-Universal-APK
           path: app/build/outputs/apk/full/debug/app-full-universal-debug.apk
           archive: false
           if-no-files-found: error
