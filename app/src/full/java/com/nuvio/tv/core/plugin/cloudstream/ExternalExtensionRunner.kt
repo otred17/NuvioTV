@@ -629,6 +629,29 @@ class ExternalExtensionRunner @Inject constructor(
     }
 
     /** Extract year from SearchResponse concrete types (not in the interface). */
+    private val TITLE_YEAR_REGEX = Regex("\\b(19\\d{2}|20\\d{2})\\b")
+    private val VARIANT_TOKENS = setOf(
+        "z", "gt", "kai", "super", "daima", "shippuden", "brotherhood",
+        "ova", "ona", "special", "movie", "film", "recap"
+    )
+
+    private fun extractYearFromTitle(text: String): Int? =
+        TITLE_YEAR_REGEX.find(text)?.value?.toIntOrNull()
+
+    private fun variantTokensOf(text: String): Set<String> =
+        text.lowercase()
+            .replace(Regex("[^a-z0-9\\s]"), " ")
+            .split(Regex("\\s+"))
+            .filter { it in VARIANT_TOKENS }
+            .toSet()
+
+    private fun hasFranchiseVariantMismatch(targets: List<String>, candidate: String): Boolean {
+        val candidateTokens = variantTokensOf(candidate)
+        return targets.none { target ->
+            variantTokensOf(target) == candidateTokens
+        }
+    }
+
     private fun getSearchResponseYear(result: SearchResponse): Int? = when (result) {
         is MovieSearchResponse -> result.year
         is TvSeriesSearchResponse -> result.year
@@ -654,8 +677,9 @@ class ExternalExtensionRunner @Inject constructor(
         return results
             .mapNotNull { result ->
                 val resultType = result.type
-                val resultYear = getSearchResponseYear(result)
+                val resultYear = (getSearchResponseYear(result) ?: extractYearFromTitle(result.name))
                 val titleSimilarity = candidateTitles.maxOf { calculateSimilarity(result.name, it) }
+                if (hasFranchiseVariantMismatch(candidateTitles, result.name)) return@mapNotNull null
                 val isExactTitle = titleSimilarity >= 0.95
 
                 // Type check: hard reject only when title is NOT near-exact. Latam/es

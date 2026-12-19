@@ -798,7 +798,7 @@ private fun EpisodeCard(
     val ratingLabel = remember(imdbRating) {
         imdbRating?.takeIf { it > 0.0 }?.let { String.format(Locale.US, "%.1f", it) }
     }
-    val description = remember(episode.overview) { episode.overview?.trim().orEmpty() }
+    val description = com.nuvio.tv.core.translate.rememberTranslatedDescription(episode.overview?.trim().orEmpty())
     val isWatched = remember(watchProgress, isMarkedWatched) { watchProgress?.isCompleted() == true || isMarkedWatched }
     val shouldBlur = remember(blurUnwatched, isWatched) { blurUnwatched && !isWatched }
     val progressPercent = remember(watchProgress) { watchProgress?.progressPercentage ?: 0f }

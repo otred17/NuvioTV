@@ -530,6 +530,7 @@ private fun HeroSection(
 
             // Biography
             person.biography?.let { bio ->
+            val translatedBio = com.nuvio.tv.core.translate.rememberTranslatedDescription(bio)
                 if (isBiographyExpanded) {
                     Box(
                         modifier = Modifier
@@ -538,10 +539,10 @@ private fun HeroSection(
                             .verticalScroll(biographyScrollState)
                     ) {
                         Text(
-                            text = bio,
+                            text = translatedBio,
                             style = MaterialTheme.typography.bodyMedium.copy(
                                 lineHeight = 20.sp,
-                                textDirection = bio.contentTextDirection()
+                                textDirection = translatedBio.contentTextDirection()
                             ),
                             color = NuvioTheme.colors.TextSecondary,
                             modifier = Modifier.padding(end = NuvioTheme.spacing.md)

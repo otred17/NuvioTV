@@ -3339,9 +3339,10 @@ private fun MetaDetailsContent(
         }
 
         meta.description?.takeIf { showSynopsisOverlay && it.isNotBlank() }?.let { synopsis ->
+            val translatedSynopsis = com.nuvio.tv.core.translate.rememberTranslatedDescription(synopsis)
             SynopsisOverlay(
                 title = meta.name,
-                description = synopsis,
+                description = translatedSynopsis,
                 onDismiss = { showSynopsisOverlay = false }
             )
         }

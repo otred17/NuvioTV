@@ -148,7 +148,7 @@ internal fun EpisodeOptionsOverlay(
     val ratingFocusRequester = remember { FocusRequester() }
     val ratingPageVisible = showRating && ratingMedia != null && ratingState.isAvailable
     val title = episode.title.localizeEpisodeTitle(context)
-    val description = episode.overview?.trim().orEmpty()
+    val description = com.nuvio.tv.core.translate.rememberTranslatedDescription(episode.overview?.trim().orEmpty())
     val titleStyle = episodeOverlayTitleStyle(title.length)
     val descriptionStyle = episodeOverlayDescriptionStyle(description.length)
     val isNoneStyle = !shouldShowEpisodeOverlayBackdrop(style)

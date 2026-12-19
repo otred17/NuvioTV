@@ -1,0 +1,76 @@
+package com.nuvio.tv.core.translate
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import java.util.concurrent.ConcurrentHashMap
+
+object AutoTranslator {
+    private val cache = ConcurrentHashMap<String, String>()
+    private val arabicRegex = Regex("[\u0600-\u06FF]")
+    private val latinRegex = Regex("[A-Za-z]")
+
+    fun shouldTranslate(text: String): Boolean {
+        val clean = text.trim()
+        if (clean.length < 3) return false
+        if (arabicRegex.containsMatchIn(clean)) return false
+        return latinRegex.containsMatchIn(clean)
+    }
+
+    suspend fun translateToArabic(text: String?): String {
+        val clean = text?.trim().orEmpty()
+        if (clean.isEmpty() || !shouldTranslate(clean)) return clean
+        cache[clean]?.let { return it }
+
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                val encoded = URLEncoder.encode(clean, "UTF-8")
+                val url = URL("https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=ar&dt=t&q=$encoded")
+                val conn = (url.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 5000
+                    readTimeout = 5000
+                    setRequestProperty("User-Agent", "Mozilla/5.0")
+                }
+                val body = conn.inputStream.bufferedReader().use { it.readText() }
+                conn.disconnect()
+
+                val root = JSONArray(body)
+                val sentences = root.getJSONArray(0)
+                val sb = StringBuilder()
+                for (i in 0 until sentences.length()) {
+                    sb.append(sentences.getJSONArray(i).getString(0))
+                }
+                val result = sb.toString().trim()
+                if (result.isNotEmpty()) {
+                    cache[clean] = result
+                    result
+                } else {
+                    clean
+                }
+            }.getOrDefault(clean)
+        }
+    }
+}
+
+@Composable
+fun rememberTranslatedDescription(text: String?): String {
+    val original = text.orEmpty()
+    var displayed by remember(original) { mutableStateOf(original) }
+
+    LaunchedEffect(original) {
+        if (AutoTranslator.shouldTranslate(original)) {
+            displayed = AutoTranslator.translateToArabic(original)
+        }
+    }
+    return displayed
+}
