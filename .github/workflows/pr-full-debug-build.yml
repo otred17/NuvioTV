@@ -23,10 +23,6 @@ jobs:
 
       - name: Set up Java
         uses: actions/setup-java@v4
-      - name: Setup Gradle cache
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          cache-read-only: false
         with:
           distribution: temurin
           java-version: "17"
