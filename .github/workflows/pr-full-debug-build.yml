@@ -59,6 +59,8 @@ jobs:
           python3 native/usenet/scripts/check_prebuilts.py
 
       - name: Build Filmr fullDebug APK
+        env:
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
         run: ./gradlew :app:assembleFullDebug --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=768m" -Dkotlin.compiler.execution.strategy=in-process --build-cache --stacktrace
 
       - name: Upload Filmr APK
