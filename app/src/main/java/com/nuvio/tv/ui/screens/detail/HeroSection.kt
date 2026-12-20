@@ -368,7 +368,7 @@ fun HeroContentSection(
 
                     meta.description?.let { description ->
                         SynopsisDescription(
-                            description = description,
+                            description = com.nuvio.tv.core.translate.rememberTranslatedDescription(description),
                             onShowFullDescription = onShowFullDescription,
                             upFocusRequester = playButtonFocusRequester,
                             onFocused = onHeroActionFocused,

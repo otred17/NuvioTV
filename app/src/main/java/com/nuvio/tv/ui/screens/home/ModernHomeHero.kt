@@ -662,7 +662,8 @@ private fun HeroTitleContent(
             }
         }
 
-        preview.description?.takeIf { it.isNotBlank() }?.let { description ->
+        preview.description?.takeIf { it.isNotBlank() }?.let { rawDescription ->
+                            val description = com.nuvio.tv.core.translate.rememberTranslatedDescription(rawDescription)
             AutoScrollingText(
                 text = description,
                 style = scaledDescriptionStyle.copy(textDirection = description.contentTextDirection()),
