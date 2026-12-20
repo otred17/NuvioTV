@@ -42,6 +42,8 @@ private const val EXECUTION_TIMEOUT_MS = 120_000L
 // TorraStream) scrape many source sites in parallel and happily burn through
 // minutes — cap them at 60s and return the partial link set collected so far.
 private const val LOADLINKS_TIMEOUT_MS = 60_000L
+private const val SEARCH_TIMEOUT_MS = 20_000L
+private const val LOAD_TIMEOUT_MS = 25_000L
 private const val MIN_TITLE_SIMILARITY = 0.5
 private const val MAX_ALT_TITLES = 8
 
@@ -573,7 +575,7 @@ class ExternalExtensionRunner @Inject constructor(
         Log.d(TAG, "Best match from ${api.name}: ${bestMatch.name} (${bestMatch.url})")
 
         val loadResponse = try {
-            api.load(bestMatch.url)
+            withTimeoutOrNull(LOAD_TIMEOUT_MS) { api.load(bestMatch.url) }
         } catch (e: Exception) {
             Log.e(TAG, "SearchBased ${api.name} load() threw: ${e.javaClass.simpleName}: ${e.message}", e)
             null
@@ -691,7 +693,7 @@ class ExternalExtensionRunner @Inject constructor(
                     if (!typeOk) return@mapNotNull null
                 }
                 // Catch-all TV types need stronger title evidence.
-                if (!isMovie && resultType in catchAllTvTypes && titleSimilarity < 0.9) {
+                if (!isMovie && resultType in catchAllTvTypes && titleSimilarity < 0.72) {
                     return@mapNotNull null
                 }
                 // Year check: hard reject when both years known and differ by >1.
@@ -722,7 +724,8 @@ class ExternalExtensionRunner @Inject constructor(
     )
 
     private suspend fun trySearch(api: MainAPI, query: String): SearchOutcome = try {
-        SearchOutcome(api.search(query, 1)?.items)
+        val items = withTimeoutOrNull(SEARCH_TIMEOUT_MS) { api.search(query, 1)?.items }
+        SearchOutcome(items)
     } catch (e: java.net.UnknownHostException) {
         Log.e(TAG, "SearchBased ${api.name} search(\"$query\") DNS fail: ${e.message}")
         SearchOutcome(null, hostUnreachable = true)
@@ -757,7 +760,11 @@ class ExternalExtensionRunner @Inject constructor(
                 Character.UnicodeBlock.LATIN_1_SUPPLEMENT,
                 Character.UnicodeBlock.LATIN_EXTENDED_A,
                 Character.UnicodeBlock.LATIN_EXTENDED_B,
-                Character.UnicodeBlock.LATIN_EXTENDED_ADDITIONAL -> true
+                Character.UnicodeBlock.LATIN_EXTENDED_ADDITIONAL,
+                Character.UnicodeBlock.ARABIC,
+                Character.UnicodeBlock.ARABIC_SUPPLEMENT,
+                Character.UnicodeBlock.ARABIC_PRESENTATION_FORMS_A,
+                Character.UnicodeBlock.ARABIC_PRESENTATION_FORMS_B -> true
                 else -> false
             }
         }
@@ -787,8 +794,15 @@ class ExternalExtensionRunner @Inject constructor(
             entries = episodes.map { it.season to it.episode },
             season = season,
             episode = episode
-        ) ?: return null
-        return episodes.getOrNull(index)
+        )
+        if (index != null) return episodes.getOrNull(index)
+        if (episode != null && episodes.isNotEmpty()) {
+            val allUnseasoned = episodes.all { it.season == null || it.season == 1 }
+            if (allUnseasoned || season == null || season <= 1) {
+                episodes.firstOrNull { it.episode == episode }?.let { return it }
+            }
+        }
+        return null
     }
 
     private fun calculateSimilarity(s1: String, s2: String): Double {
@@ -832,7 +846,8 @@ class ExternalExtensionRunner @Inject constructor(
             .replace(Regex("\\b(temporada|season)\\s*\\d+\\b"), " ")
             .replace(Regex("\\b[st]\\d{1,2}\\b"), " ") // s1, t2, s04
             .replace(Regex("\\b(part|parte)\\s*\\d+\\b"), " ")
-            .replace(Regex("\\b(latino|castellano|subtitulado|sub\\s*espa(ñ|n)ol|espa(ñ|n)ol|dual|vose|vostfr|subbed|dubbed)\\b"), " ")
+            .replace(Regex("\\b(latino|castellano|subtitulado|sub\\s*espa(ñ|n)ol|espa(ñ|n)ol|dual|vose|vostfr|subbed|dubbed|tv)\\b"), " ")
+            .replace(Regex("(مترجم|مدبلج|انمي|أنمي|مسلسل|فيلم)"), " ")
             .replace(Regex("[:\\-–—]"), " ")
             .replace(Regex("\\s+"), " ")
             .trim()
@@ -861,7 +876,7 @@ class ExternalExtensionRunner @Inject constructor(
 
     /** Filter out broken ExtractorLinks (invalid URLs, error strings, etc.) */
     private fun List<ExtractorLink>.filterValid(): List<ExtractorLink> {
-        return filter { link ->
+        return distinctBy { it.url }.filter { link ->
             val url = link.url
             when {
                 url.isBlank() -> false
