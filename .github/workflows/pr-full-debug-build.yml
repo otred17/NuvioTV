@@ -59,7 +59,7 @@ jobs:
           python3 native/usenet/scripts/check_prebuilts.py
 
       - name: Build Filmr fullDebug APK
-        run: ./gradlew :app:assembleFullDebug --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g" --stacktrace
+        run: ./gradlew :app:assembleFullDebug --no-daemon --max-workers=1 -Dorg.gradle.jvmargs="-Xmx3584m -XX:MaxMetaspaceSize=768m" -Dkotlin.compiler.execution.strategy=in-process -Pandroid.injected.build.abi=armeabi-v7a --stacktrace
 
       - name: Upload Filmr APK
         uses: actions/upload-artifact@v7
