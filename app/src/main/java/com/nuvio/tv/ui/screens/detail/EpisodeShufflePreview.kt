@@ -146,9 +146,10 @@ internal fun EpisodeShufflePreview(
                         style = (if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineLarge)
                             .copy(textDirection = episodeName.contentTextDirection()),
                         color = NuvioTheme.colors.TextPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    episode.overview?.takeIf { it.isNotBlank() }?.let {
-                        Text(it, modifier = Modifier.align(it.contentTextDirection().toAbsoluteAlignment()),
-                            style = MaterialTheme.typography.bodyMedium.copy(textDirection = it.contentTextDirection()),
+                    episode.overview?.takeIf { it.isNotBlank() }?.let { rawOverview ->
+                    val overview = com.nuvio.tv.core.translate.rememberTranslatedDescription(rawOverview)
+                        Text(overview, modifier = Modifier.align(overview.contentTextDirection().toAbsoluteAlignment()),
+                            style = MaterialTheme.typography.bodyMedium.copy(textDirection = overview.contentTextDirection()),
                             color = NuvioTheme.colors.TextSecondary,
                             maxLines = if (compact) 3 else 4, overflow = TextOverflow.Ellipsis)
                     }
