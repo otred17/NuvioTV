@@ -401,7 +401,8 @@ private fun TmdbEntityHero(
                     color = NuvioTheme.colors.TextSecondary
                 )
             }
-            data.header.description?.takeIf { it.isNotBlank() }?.let { description ->
+            data.header.description?.takeIf { it.isNotBlank() }?.let { rawDescription ->
+                        val description = com.nuvio.tv.core.translate.rememberTranslatedDescription(rawDescription)
                 Spacer(modifier = Modifier.height(NuvioTheme.spacing.lg))
                 Text(
                     text = description,

@@ -461,7 +461,8 @@ fun PostPlayRecommendationOverlay(
 
     recommendation.description
         ?.takeIf { state.isVisible && showSynopsisOverlay && it.isNotBlank() }
-        ?.let { description ->
+        ?.let { rawDescription ->
+            val description = com.nuvio.tv.core.translate.rememberTranslatedDescription(rawDescription)
             SynopsisOverlay(
                 title = recommendation.title,
                 description = description,
@@ -630,7 +631,7 @@ private fun PostPlayRecommendationSummary(
                     if (!displayedRecommendation.description.isNullOrBlank()) {
                         Spacer(modifier = Modifier.height(NuvioTheme.spacing.md))
                         SynopsisDescription(
-                            description = displayedRecommendation.description,
+                            description = com.nuvio.tv.core.translate.rememberTranslatedDescription(displayedRecommendation.description),
                             onShowFullDescription = onShowSynopsis,
                             maxLines = 3,
                             focusRequester = descriptionFocusRequester,

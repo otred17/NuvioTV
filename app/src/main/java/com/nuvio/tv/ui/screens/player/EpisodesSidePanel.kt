@@ -974,7 +974,7 @@ private fun EpisodeItem(
 
                 episode.overview?.takeIf { it.isNotBlank() }?.let {
                     FocusScrollingText(
-                        text = it,
+                        text = com.nuvio.tv.core.translate.rememberTranslatedDescription(it),
                         focused = isFocused,
                         style = MaterialTheme.typography.bodySmall.copy(
                             textDirection = it.contentTextDirection()
