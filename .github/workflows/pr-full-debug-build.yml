@@ -23,6 +23,10 @@ jobs:
 
       - name: Set up Java
         uses: actions/setup-java@v4
+      - name: Setup Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
         with:
           distribution: temurin
           java-version: "17"
@@ -59,13 +63,13 @@ jobs:
           python3 native/usenet/scripts/check_prebuilts.py
 
       - name: Build Filmr fullDebug APK
-        run: ./gradlew :app:assembleFullDebug --no-daemon --max-workers=1 -Dorg.gradle.jvmargs="-Xmx3584m -XX:MaxMetaspaceSize=768m" -Dkotlin.compiler.execution.strategy=in-process -Pandroid.injected.build.abi=armeabi-v7a --stacktrace
+        run: ./gradlew :app:assembleFullDebug --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=768m" -Dkotlin.compiler.execution.strategy=in-process -Pandroid.injected.build.abi=armeabi-v7a --build-cache --stacktrace
 
       - name: Upload Filmr APK
         uses: actions/upload-artifact@v7
         with:
           name: Filmr-TV-Universal-APK
-          path: app/build/outputs/apk/full/debug/*.apk
+          path: app/build/outputs/apk/**/*.apk
           archive: false
           if-no-files-found: error
           retention-days: 7
