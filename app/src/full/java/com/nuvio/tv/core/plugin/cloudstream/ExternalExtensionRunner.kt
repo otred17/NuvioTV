@@ -14,6 +14,7 @@ import com.lagradost.cloudstream3.SearchResponse
 import com.lagradost.cloudstream3.SubtitleFile
 import com.lagradost.cloudstream3.TvSeriesLoadResponse
 import com.lagradost.cloudstream3.TvType
+import com.lagradost.cloudstream3.fixUrl
 import com.lagradost.cloudstream3.metaproviders.TmdbLink
 import com.lagradost.cloudstream3.metaproviders.TmdbProvider
 import com.lagradost.cloudstream3.utils.AppUtils.toJson
@@ -309,7 +310,8 @@ class ExternalExtensionRunner @Inject constructor(
         diagnostics.addStep("Best match: \"${bestMatch.name}\" (${bestMatch.url.take(80)})")
 
         diagnostics.addStep("Loading page...")
-        val loadResponse = api.load(bestMatch.url)
+        val fixedUrl = bestMatch.url.takeIf { it.isNotEmpty() && it != "[]" && it != "about:blank" }?.let { api.fixUrl(it) } ?: return emptyList()
+        val loadResponse = api.load(fixedUrl)
         if (loadResponse == null) {
             diagnostics.addStep("load() returned null")
             return emptyList()
