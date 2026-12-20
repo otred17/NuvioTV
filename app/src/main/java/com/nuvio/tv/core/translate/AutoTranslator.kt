@@ -49,9 +49,88 @@ object AutoTranslator {
     fun shouldTranslate(text: String): Boolean {
         if (!enabled) return false
         val clean = text.trim()
-        if (clean.length < 3) return false
-        if (arabicRegex.containsMatchIn(clean)) return false
+        if (clean.length < 2) return false
         return latinRegex.containsMatchIn(clean)
+    }
+
+    private fun transliterateWord(word: String): String {
+        val w = word.lowercase()
+        val exact = mapOf(
+            "japan" to "اليابان",
+            "usa" to "أمريكا",
+            "uk" to "بريطانيا",
+            "korea" to "كوريا",
+            "china" to "الصين",
+            "france" to "فرنسا",
+            "germany" to "ألمانيا",
+            "spain" to "إسبانيا",
+            "italy" to "إيطاليا",
+            "turkey" to "تركيا",
+            "lol" to "لول",
+            "tv" to "تلفاز",
+            "ova" to "أوفا"
+        )
+        exact[w]?.let { return it }
+
+        var i = 0
+        val out = StringBuilder()
+        while (i < w.length) {
+            val two = if (i + 1 < w.length) w.substring(i, i + 2) else ""
+            when {
+                two == "sh" -> { out.append('ش'); i += 2 }
+                two == "ch" -> { out.append("تش"); i += 2 }
+                two == "th" -> { out.append('ث'); i += 2 }
+                two == "ph" -> { out.append('ف'); i += 2 }
+                two == "kh" -> { out.append('خ'); i += 2 }
+                two == "gh" -> { out.append('غ'); i += 2 }
+                two == "oo" -> { out.append('و'); i += 2 }
+                two == "ee" -> { out.append('ي'); i += 2 }
+                two == "ai" || two == "ay" -> { out.append('ي'); i += 2 }
+                two == "ou" -> { out.append('و'); i += 2 }
+                two == "ck" -> { out.append('ك'); i += 2 }
+                two == "qu" -> { out.append("كو"); i += 2 }
+                else -> {
+                    val c = w[i]
+                    val mapped = when (c) {
+                        'a' -> if (i == 0) "أ" else if (i == w.lastIndex) "ا" else "ا"
+                        'b' -> "ب"
+                        'c' -> if (i + 1 < w.length && w[i + 1] in "eiy") "س" else "ك"
+                        'd' -> "د"
+                        'e' -> if (i == 0) "إ" else if (i == w.lastIndex) "" else "ي"
+                        'f' -> "ف"
+                        'g' -> "غ"
+                        'h' -> "ه"
+                        'i' -> if (i == 0) "إ" else "ي"
+                        'j' -> "ج"
+                        'k' -> "ك"
+                        'l' -> "ل"
+                        'm' -> "م"
+                        'n' -> "ن"
+                        'o' -> "و"
+                        'p' -> "ب"
+                        'q' -> "ق"
+                        'r' -> "ر"
+                        's' -> "س"
+                        't' -> "ت"
+                        'u' -> if (i == 0) "أو" else "و"
+                        'v' -> "ف"
+                        'w' -> "و"
+                        'x' -> "كس"
+                        'y' -> "ي"
+                        'z' -> "ز"
+                        else -> c.toString()
+                    }
+                    out.append(mapped)
+                    i++
+                }
+            }
+        }
+        return out.toString()
+    }
+
+    private fun transliterateRemainingLatin(text: String): String {
+        if (!latinRegex.containsMatchIn(text)) return text
+        return Regex("[A-Za-z]+").replace(text) { m -> transliterateWord(m.value) }
     }
 
     suspend fun translateToArabic(text: String?): String {
@@ -78,7 +157,8 @@ object AutoTranslator {
                 for (i in 0 until sentences.length()) {
                     sb.append(sentences.getJSONArray(i).getString(0))
                 }
-                val result = sb.toString().trim()
+                val rawResult = sb.toString().trim()
+                val result = if (rawResult.isNotEmpty()) transliterateRemainingLatin(rawResult) else transliterateRemainingLatin(clean)
                 if (result.isNotEmpty()) {
                     cache[clean] = result
                     result
