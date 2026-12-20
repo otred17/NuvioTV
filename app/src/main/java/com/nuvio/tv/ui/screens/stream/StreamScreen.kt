@@ -763,7 +763,7 @@ private fun LeftContentSection(
                 )
                 if (episodeName != null) {
                     Spacer(modifier = Modifier.height(NuvioTheme.spacing.xs))
-                    val localizedEpisodeName = episodeName.localizeEpisodeTitle(LocalContext.current)
+                    val localizedEpisodeName = com.nuvio.tv.core.translate.rememberTranslatedDescription(episodeName.localizeEpisodeTitle(LocalContext.current))
                     Text(
                         text = localizedEpisodeName,
                         style = MaterialTheme.typography.bodyLarge.copy(textDirection = localizedEpisodeName.contentTextDirection()),

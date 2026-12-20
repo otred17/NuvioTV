@@ -47,6 +47,7 @@ object AutoTranslator {
     private val latinRegex = Regex("[A-Za-z]")
 
     fun shouldTranslate(text: String): Boolean {
+        if (!enabled) return false
         val clean = text.trim()
         if (clean.length < 3) return false
         if (arabicRegex.containsMatchIn(clean)) return false
@@ -90,13 +91,18 @@ object AutoTranslator {
 }
 
 @Composable
-fun rememberTranslatedDescription(text: String?): String {
-    val original = text.orEmpty()
-    var displayed by remember(original) { mutableStateOf(original) }
+fun rememberTranslatedDescription(text: String): String {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    AutoTranslator.ensureInit(context)
+    val isEnabled = AutoTranslator.enabled
+    if (!isEnabled) return text
+    var displayed by remember(text, isEnabled) { mutableStateOf(text) }
 
-    LaunchedEffect(original) {
-        if (AutoTranslator.shouldTranslate(original)) {
-            displayed = AutoTranslator.translateToArabic(original)
+    LaunchedEffect(text, isEnabled) {
+        displayed = if (isEnabled && AutoTranslator.shouldTranslate(text)) {
+            AutoTranslator.translateToArabic(text)
+        } else {
+            text
         }
     }
     return displayed
