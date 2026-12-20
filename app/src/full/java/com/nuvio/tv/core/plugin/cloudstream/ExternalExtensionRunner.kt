@@ -508,7 +508,7 @@ class ExternalExtensionRunner @Inject constructor(
                 ?.let(::add)
             enrichment.alternativeTitles
                 .asSequence()
-                .filter { it.isNotBlank() && isLatinScript(it) }
+                .filter { it.isNotBlank() }
                 .distinctBy { it.lowercase() }
                 .filter { alt -> none { equalsIgnoreCase(it, alt) } }
                 .take(MAX_ALT_TITLES)

@@ -277,7 +277,7 @@ class StreamRepositoryImpl @Inject constructor(
             }
 
             val usenetAddonName = usenetSources.customAddonName.ifBlank { BuiltInUsenetService.GROUP_NAME }
-            val attemptedAddonNames = streamAddons.map { it.displayName } + serverSources.map { it.name } +
+            val attemptedAddonNames = streamAddons.map { it.displayName } + serverSources.map { it.name } + enabledScrapers.map { it.name } +
                 if (usenetSources.ready) listOf(usenetAddonName) else emptyList()
             val attemptedFailures = java.util.Collections.synchronizedList(
                 mutableListOf<StreamAttemptFailure>()
