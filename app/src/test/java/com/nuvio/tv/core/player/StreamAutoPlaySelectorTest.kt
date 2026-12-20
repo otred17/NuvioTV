@@ -31,6 +31,36 @@ class StreamAutoPlaySelectorTest {
     }
 
     @Test
+    fun `orderAddonStreams puts the watched addon before installed order and servers`() {
+        val server = addonStreams("Server")
+        val addonA = addonStreams("AddonA")
+        val addonB = addonStreams("AddonB")
+
+        val ordered = StreamAutoPlaySelector.orderAddonStreams(
+            streams = listOf(server, addonA, addonB),
+            installedOrder = listOf("AddonA", "AddonB"),
+            preferredNames = setOf("Server"),
+            firstAddonName = "AddonB"
+        )
+
+        assertEquals(listOf(addonB, server, addonA), ordered)
+    }
+
+    @Test
+    fun `orderAddonStreams keeps the usual order when the watched addon has not answered`() {
+        val addonA = addonStreams("AddonA")
+        val addonB = addonStreams("AddonB")
+
+        val ordered = StreamAutoPlaySelector.orderAddonStreams(
+            streams = listOf(addonB, addonA),
+            installedOrder = listOf("AddonA", "AddonB"),
+            firstAddonName = "Missing"
+        )
+
+        assertEquals(listOf(addonA, addonB), ordered)
+    }
+
+    @Test
     fun `bingeGroup-first selects matching stream before first stream mode`() {
         val first = stream(
             addonName = "AddonA",
@@ -431,6 +461,23 @@ class StreamAutoPlaySelectorTest {
     }
 
     @Test
+    fun `first stream selects a nuvio app link`() {
+        val link = stream(addonName = "AddonA", name = "Open details", externalUrl = "nuvio://tmdb/movie/603")
+
+        val selected = StreamAutoPlaySelector.selectAutoPlayStream(
+            streams = listOf(link),
+            mode = StreamAutoPlayMode.FIRST_STREAM,
+            regexPattern = "",
+            source = StreamAutoPlaySource.ALL_SOURCES,
+            installedAddonNames = setOf("AddonA"),
+            selectedAddons = emptySet(),
+            selectedPlugins = emptySet()
+        )
+
+        assertEquals(link, selected)
+    }
+
+    @Test
     fun `first stream selects a stream that only has a YouTube id`() {
         // The two streams an addon such as Newsio returns for a YouTube video: the bare ytId,
         // then the watch page as an external link.
@@ -451,7 +498,7 @@ class StreamAutoPlaySelectorTest {
             selectedPlugins = emptySet()
         )
 
-        if (AppFeaturePolicy.inAppTrailerPlaybackEnabled) {
+        if (AppFeaturePolicy.youTubeTrailerPlaybackEnabled) {
             assertEquals(youTube, selected)
         } else {
             // Without in-app playback the video would open externally, like the watch page.
@@ -492,7 +539,7 @@ class StreamAutoPlaySelectorTest {
             selectedPlugins = emptySet()
         )
 
-        if (AppFeaturePolicy.inAppTrailerPlaybackEnabled) {
+        if (AppFeaturePolicy.youTubeTrailerPlaybackEnabled) {
             assertEquals(youTube, selected)
         } else {
             assertNull(selected)

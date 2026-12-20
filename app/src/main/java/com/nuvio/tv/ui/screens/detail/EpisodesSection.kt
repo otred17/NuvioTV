@@ -1,5 +1,8 @@
 package com.nuvio.tv.ui.screens.detail
 
+import com.nuvio.tv.core.util.formatRuntimeMinutes
+import com.nuvio.tv.ui.util.RtlKeyUtils
+import com.nuvio.tv.ui.util.isRtlLayout
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.BorderStroke
@@ -9,7 +12,9 @@ import kotlinx.coroutines.flow.first
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.Canvas
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.runtime.CompositionLocalProvider
@@ -47,11 +52,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -109,6 +111,7 @@ import com.nuvio.tv.ui.components.MonochromePosterPlaceholder
 import com.nuvio.tv.ui.components.NuvioDialog
 import com.nuvio.tv.ui.components.RewatchMarker
 import com.nuvio.tv.ui.components.WatchedMarker
+import com.nuvio.tv.ui.theme.NuvioMotion
 import com.nuvio.tv.ui.theme.NuvioTheme
 import com.nuvio.tv.domain.model.CardDepthSurface
 import com.nuvio.tv.ui.components.LocalCardDepthStyle
@@ -123,6 +126,7 @@ import com.nuvio.tv.ui.util.contentTextDirection
 import com.nuvio.tv.ui.util.localizeEpisodeTitle
 import com.nuvio.tv.ui.util.SmoothDownscaleTransformation
 import com.nuvio.tv.ui.util.rememberLongPressKeyTracker
+import com.nuvio.tv.ui.util.toAbsoluteAlignment
 
 private const val EPISODE_CARD_CONTENT_TYPE = "episode_card"
 private const val EPISODE_SCROLL_REPEAT_THROTTLE_MS = 80L
@@ -137,6 +141,13 @@ private val SEASON_TAB_POSTER_CORNER_RADIUS = 6.dp
 data class SeasonPosterTabsStyle(
     val posters: Map<Int, String?>
 )
+
+/** Display order of the season tabs: regular seasons ascending, specials (season 0) last. */
+internal fun seasonTabOrder(seasons: List<Int>): List<Int> {
+    val regularSeasons = seasons.filter { it > 0 }.sorted()
+    val specials = seasons.filter { it == 0 }
+    return regularSeasons + specials
+}
 
 internal fun resolveSeasonPosters(meta: Meta, seasons: List<Int>): Map<Int, String>? {
     val posters = seasons.mapNotNull { season ->
@@ -162,13 +173,9 @@ fun SeasonTabs(
     posterStyle: SeasonPosterTabsStyle? = null
 ) {
     // Move season 0 (specials) to the end
-    val sortedSeasons = remember(seasons) {
-        val regularSeasons = seasons.filter { it > 0 }.sorted()
-        val specials = seasons.filter { it == 0 }
-        regularSeasons + specials
-    }
+    val sortedSeasons = remember(seasons) { seasonTabOrder(seasons) }
 
-    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val isRtl = isRtlLayout()
     val initialSeasonIndex = remember(sortedSeasons, selectedSeason) {
         sortedSeasons.indexOf(selectedSeason).coerceAtLeast(0)
     }
@@ -194,6 +201,8 @@ fun SeasonTabs(
             lastFocusedSeason = season
             if (!isSelected) {
                 pendingSeason = season
+            } else if (pendingSeason != null) {
+                pendingSeason = null
             }
         }
     }
@@ -201,7 +210,7 @@ fun SeasonTabs(
         val target = pendingSeason ?: return@LaunchedEffect
         delay(150)
         if (pendingSeason != target) return@LaunchedEffect
-        onSeasonSelected(target)
+        currentOnSeasonSelected(target)
         if (pendingSeason == target) pendingSeason = null
     }
 
@@ -340,6 +349,20 @@ private fun SeasonTab(
     val longPressKeyTracker = rememberLongPressKeyTracker()
     val label = if (season == 0) stringResource(R.string.episodes_specials) else stringResource(R.string.episodes_season, season)
     val isHighlighted = isFocused || (isSelected && !rowHasFocus)
+    val containerColor by animateColorAsState(
+        targetValue = if (isSelected) NuvioTheme.colors.SurfaceVariant else NuvioTheme.colors.BackgroundCard,
+        animationSpec = NuvioMotion.mediumTween(),
+        label = "seasonTabContainer"
+    )
+    val textColor by animateColorAsState(
+        targetValue = when {
+            isFocused -> NuvioTheme.colors.OnSecondary
+            isSelected -> NuvioTheme.colors.TextPrimary
+            else -> textSecondary
+        },
+        animationSpec = if (isFocused) snap() else NuvioMotion.mediumTween(),
+        label = "seasonTabText"
+    )
 
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Card(
@@ -404,7 +427,7 @@ private fun SeasonTab(
                 },
             shape = CardDefaults.shape(shape = tabShape),
             colors = CardDefaults.colors(
-                containerColor = if (isSelected) NuvioTheme.colors.SurfaceVariant else NuvioTheme.colors.BackgroundCard,
+                containerColor = containerColor,
                 focusedContainerColor = NuvioTheme.colors.Secondary
             ),
             border = if (isPosterMode && isSelected && !rowHasFocus) selectedPosterTabBorder else tabBorder,
@@ -416,11 +439,7 @@ private fun SeasonTab(
                 Text(
                     text = label,
                     style = MaterialTheme.typography.titleMedium,
-                    color = when {
-                        isFocused -> NuvioTheme.colors.OnSecondary
-                        isSelected -> NuvioTheme.colors.TextPrimary
-                        else -> textSecondary
-                    },
+                    color = textColor,
                     modifier = Modifier.padding(vertical = 10.dp, horizontal = 20.dp)
                 )
             }
@@ -524,9 +543,20 @@ fun EpisodesRow(
     onScrollToEpisodeHandled: () -> Unit = {},
     anchorEpisodeId: String? = null,
     windowResetKey: String? = null,
-    ratingMedia: (Video) -> TrackingMediaReference? = { null }
+    ratingMedia: (Video) -> TrackingMediaReference? = { null },
+    /**
+     * Called when the user moves past the row's start (direction = -1) or end (direction = 1).
+     * Return true if a season switch was triggered.
+     */
+    onSeasonEdgeReached: (direction: Int) -> Boolean = { false },
+    /**
+     * False while this row is animating out after a season change. Its cards stay focusable so the
+     * focused card keeps focus until the new row takes it, but it no longer triggers season switches.
+     */
+    isInteractive: Boolean = true
 ) {
     val dedupedEpisodes = remember(episodes) { episodes.distinctBy { it.id } }
+    var focusedEpisodeId by remember { mutableStateOf<String?>(null) }
     var optionsEpisode by remember { mutableStateOf<Video?>(null) }
     val isOverlayOpen = optionsEpisode != null
     val cardMetrics = rememberEpisodeCardMetrics(posterCardCornerRadiusDp)
@@ -541,8 +571,16 @@ fun EpisodesRow(
             targetIndex.coerceAtLeast(0)
         }
     }
+    val initialEpisodeScrollOffset = remember(initialEpisodeIndex, restoreEpisodeId, cardMetrics, density) {
+        if (restoreEpisodeId != null && dedupedEpisodes.indexOfFirst { it.id == restoreEpisodeId } > 0) {
+            with(density) { (cardMetrics.cardWidth / 3f + cardMetrics.itemSpacing * 2f).roundToPx() }
+        } else {
+            0
+        }
+    }
     val lazyListState = rememberLazyListState(
         initialFirstVisibleItemIndex = initialEpisodeIndex,
+        initialFirstVisibleItemScrollOffset = initialEpisodeScrollOffset,
         prefetchStrategy = rowPrefetchStrategy
     )
     val episodeWindowIds = remember(dedupedEpisodes) { dedupedEpisodes.map { it.id } }
@@ -553,8 +591,10 @@ fun EpisodesRow(
     )
     var lastHorizontalKeyRepeatTime by remember { mutableStateOf(0L) }
     val episodeIds = remember(dedupedEpisodes) { dedupedEpisodes.mapTo(mutableSetOf()) { it.id } }
-    LaunchedEffect(episodeIds, episodeFocusRequesters) {
-        episodeFocusRequesters.keys.retainAll(episodeIds)
+    LaunchedEffect(episodeIds, episodeFocusRequesters, isInteractive) {
+        if (isInteractive) {
+            episodeFocusRequesters.keys.retainAll(episodeIds)
+        }
     }
 
     LaunchedEffect(restoreFocusToken, restoreEpisodeId, dedupedEpisodes) {
@@ -581,6 +621,7 @@ fun EpisodesRow(
             }
             withFrameNanos { }
         }
+        onRestoreFocusHandled()
     }
 
     LaunchedEffect(scrollToEpisodeId, dedupedEpisodes) {
@@ -613,6 +654,7 @@ fun EpisodesRow(
         anchorPlaced = true
     }
 
+    val endKey = RtlKeyUtils.endDpadKey(isRtlLayout())
     LazyRow(
         modifier = Modifier
             .fillMaxWidth()
@@ -620,6 +662,22 @@ fun EpisodesRow(
                 val native = event.nativeKeyEvent
                 val isHorizontalKey = native.keyCode == AndroidKeyEvent.KEYCODE_DPAD_LEFT ||
                     native.keyCode == AndroidKeyEvent.KEYCODE_DPAD_RIGHT
+                if (
+                    isHorizontalKey &&
+                    native.action == AndroidKeyEvent.ACTION_DOWN &&
+                    native.repeatCount == 0
+                ) {
+                    val towardEnd = native.keyCode == endKey
+                    val edgeEpisodeId = if (towardEnd) {
+                        dedupedEpisodes.lastOrNull()?.id
+                    } else {
+                        dedupedEpisodes.firstOrNull()?.id
+                    }
+                    if (isInteractive && edgeEpisodeId != null && focusedEpisodeId == edgeEpisodeId) {
+                        val direction = if (towardEnd) 1 else -1
+                        if (onSeasonEdgeReached(direction)) return@onPreviewKeyEvent true
+                    }
+                }
                 if (
                     isHorizontalKey &&
                     native.action == AndroidKeyEvent.ACTION_DOWN &&
@@ -653,7 +711,12 @@ fun EpisodesRow(
             val episodeFocusRequester = remember(episode.id) { episodeFocusRequesters.getOrPut(episode.id) { FocusRequester() } }
             val episodeOnClick = remember(episode, onEpisodeClick) { { onEpisodeClick(episode) } }
             val episodeOnLongPress = remember(episode.id) { { optionsEpisode = episode } }
-            val episodeOnFocused = remember(episode.id) { { onEpisodeFocused(episode.id) } }
+            val episodeOnFocused = remember(episode.id) {
+                {
+                    focusedEpisodeId = episode.id
+                    onEpisodeFocused(episode.id)
+                }
+            }
             val isRestoreTarget = episode.id == restoreEpisodeId
             val episodeOnFocusRestored = remember(isRestoreTarget, onRestoreFocusHandled) {
                 if (isRestoreTarget) onRestoreFocusHandled else null
@@ -1036,16 +1099,10 @@ private fun EpisodeCard(
                 contentDescription = null,
                 modifier = Modifier
                     .fillMaxSize()
-                    .graphicsLayer {
-                        compositingStrategy =
-                            CompositingStrategy.Offscreen
-                    }
                     .clipToBounds()
 
                     //Gradient for text legibility
-                    .drawWithContent {
-                        drawContent()
-
+                    .drawWithCache {
                         // Floor-fade text-protection scrim across the whole card: fully transparent
                         // over the artwork up top, easing in gradually (no abrupt onset, which banded
                         // into a visible "line" over smooth/blurred thumbnails) and ramping to ~95%
@@ -1064,10 +1121,13 @@ private fun EpisodeCard(
                             startY = 0f,
                             endY = size.height
                         )
-                        drawRect(
-                            brush = localBrush,
-                            alpha = if (isFocusedState.value) 1f else 0.94f
-                        )
+                        onDrawWithContent {
+                            drawContent()
+                            drawRect(
+                                brush = localBrush,
+                                alpha = if (isFocusedState.value) 1f else 0.94f
+                            )
+                        }
                     },
                 contentScale = ContentScale.Crop,
                 placeholder = bgPainter,
@@ -1105,16 +1165,19 @@ private fun EpisodeCard(
                     )
                 }
 
+                val episodeName = episode.title.localizeEpisodeTitle(context)
                 FocusMarqueeText(
-                    text = episode.title.localizeEpisodeTitle(context),
+                    text = episodeName,
                     focused = isFocused && !suppressMarquee,
-                    style = titleStyle,
+                    modifier = Modifier.align(episodeName.contentTextDirection().toAbsoluteAlignment()),
+                    style = titleStyle.copy(textDirection = episodeName.contentTextDirection()),
                     color = textPrimary,
                 )
 
                 if (description.isNotBlank()) {
                     Text(
                         text = description,
+                        modifier = Modifier.align(description.contentTextDirection().toAbsoluteAlignment()),
                         style = descriptionStyle.copy(textDirection = description.contentTextDirection()),
                         maxLines = cardMetrics.descriptionMaxLines,
                         overflow = TextOverflow.Ellipsis
@@ -1470,14 +1533,7 @@ private fun rememberEpisodeCardMetrics(posterCardCornerRadiusDp: Int = 12): Epis
 }
 
 private fun formatEpisodeRuntime(runtimeMinutes: Int): String {
-    if (runtimeMinutes <= 0) return ""
-    val hours = runtimeMinutes / 60
-    val minutes = runtimeMinutes % 60
-    return when {
-        hours > 0 && minutes > 0 -> "${hours}h ${minutes}m"
-        hours > 0 -> "${hours}h"
-        else -> "${minutes}m"
-    }
+    return formatRuntimeMinutes(runtimeMinutes).orEmpty()
 }
 
 private fun formatEpisodeCardDate(isoDate: String): String {

@@ -292,6 +292,10 @@ class PlayerViewModel @Inject constructor(
         controller.releaseForBackground()
     }
 
+    fun stopScrobbleForBackground() {
+        controller.emitBackgroundStopScrobble()
+    }
+
     fun resumeForLifecycle() {
         controller.resumeForLifecycle()
     }
@@ -395,7 +399,7 @@ class PlayerViewModel @Inject constructor(
             val cachedSubtitles = subtitleInputs?.let { inputs ->
                 try {
                     withTimeoutOrNull(10_000L) {
-                        subtitleFileCache.cacheSubtitles(inputs)
+                        subtitleFileCache.cacheSubtitles(inputs, controller.playingSubtitleEpisode())
                     }
                 } catch (_: Exception) {
                     // Subtitle forwarding is best-effort; the external launch must still proceed.
