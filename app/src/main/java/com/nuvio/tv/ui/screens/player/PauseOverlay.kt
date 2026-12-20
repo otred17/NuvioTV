@@ -111,7 +111,7 @@ fun PauseOverlay(
                     episode = episode,
                     year = year,
                     type = type,
-                    description = description,
+                    description = description?.let { com.nuvio.tv.core.translate.rememberTranslatedDescription(it) },
                     cast = cast,
                     onCastSelected = { selectedCastMember = it }
                 )

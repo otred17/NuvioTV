@@ -6,6 +6,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -15,6 +17,31 @@ import java.net.URLEncoder
 import java.util.concurrent.ConcurrentHashMap
 
 object AutoTranslator {
+    private const val PREFS = "nuvio_auto_translate"
+    private const val KEY_ENABLED = "enabled"
+    var enabled by mutableStateOf(true)
+        private set
+    private var initialized = false
+
+    fun ensureInit(context: Context) {
+        if (!initialized) {
+            enabled = context.applicationContext
+                .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getBoolean(KEY_ENABLED, true)
+            initialized = true
+        }
+    }
+
+    fun setEnabled(context: Context, value: Boolean) {
+        enabled = value
+        initialized = true
+        context.applicationContext
+            .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_ENABLED, value)
+            .apply()
+    }
+
     private val cache = ConcurrentHashMap<String, String>()
     private val arabicRegex = Regex("[\u0600-\u06FF]")
     private val latinRegex = Regex("[A-Za-z]")

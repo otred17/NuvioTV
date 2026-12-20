@@ -1165,7 +1165,7 @@ private fun EpisodeCard(
                     )
                 }
 
-                val episodeName = episode.title.localizeEpisodeTitle(context)
+                val episodeName = com.nuvio.tv.core.translate.rememberTranslatedDescription(episode.title.localizeEpisodeTitle(context))
                 FocusMarqueeText(
                     text = episodeName,
                     focused = isFocused && !suppressMarquee,

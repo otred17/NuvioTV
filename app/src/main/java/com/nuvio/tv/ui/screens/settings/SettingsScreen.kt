@@ -986,7 +986,7 @@ private fun SettingsDetailPane(
             onNavigateToPlugins = onNavigateToPlugins,
             onNavigateToCatalogOrder = onNavigateToCatalogOrder,
             onNavigateToCollections = onNavigateToCollections,
-            showPlugins = AppFeaturePolicy.pluginsEnabled && !isEssentialMode,
+            showPlugins = true,
             showCatalogOrder = !isAddonManagementReadOnly && !isEssentialMode,
             showCollections = !isEssentialMode,
             initialFocusRequester = if (allowDetailAutofocus) {
