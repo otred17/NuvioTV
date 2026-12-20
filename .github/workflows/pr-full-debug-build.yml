@@ -65,7 +65,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: Filmr-TV-Universal-APK
-          path: app/build/outputs/apk/full/debug/app-full-universal-debug.apk
+          path: app/build/outputs/apk/full/debug/*.apk
           archive: false
           if-no-files-found: error
           retention-days: 7
