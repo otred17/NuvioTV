@@ -141,6 +141,22 @@ private fun ContentDiscoveryHub(
                 title = stringResource(R.string.settings_content_discovery),
                 subtitle = stringResource(R.string.settings_content_discovery_subtitle)
             )
+            run {
+                val translateContext = androidx.compose.ui.platform.LocalContext.current
+                com.nuvio.tv.core.translate.AutoTranslator.ensureInit(translateContext)
+                val translateEnabled = com.nuvio.tv.core.translate.AutoTranslator.enabled
+                SettingsGroupCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    title = "الترجمة التلقائية"
+                ) {
+                    SettingsActionRow(
+                        title = if (translateEnabled) "الترجمة التلقائية للعربية: مفعّلة" else "الترجمة التلقائية للعربية: متوقفة",
+                        subtitle = if (translateEnabled) "اضغط لإيقاف ترجمة النصوص الإنجليزية تلقائياً" else "اضغط لتشغيل ترجمة النصوص الإنجليزية تلقائياً",
+                        onClick = { com.nuvio.tv.core.translate.AutoTranslator.setEnabled(translateContext, !translateEnabled) },
+                        leadingIcon = Icons.Default.Power
+                    )
+                }
+            }
             SettingsGroupCard(
                 modifier = Modifier.fillMaxWidth(),
                 title = stringResource(R.string.settings_content_discovery_section_sources)
