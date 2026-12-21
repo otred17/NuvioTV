@@ -29,9 +29,40 @@ jobs:
           cache: gradle
 
       - name: Prepare local properties
+        env:
+          NUVIO_SUPABASE_URL: ${{ secrets.NUVIO_SUPABASE_URL }}
+          NUVIO_SUPABASE_ANON_KEY: ${{ secrets.NUVIO_SUPABASE_ANON_KEY }}
+          NUVIO_SUPABASE_FALLBACK_URL: ${{ secrets.NUVIO_SUPABASE_FALLBACK_URL }}
         run: |
-          touch local.properties
-          touch local.dev.properties
+          python3 - <<'PYCODE'
+          import os
+          from pathlib import Path
+          from urllib.parse import urlsplit
+
+          keys = ("NUVIO_SUPABASE_URL", "NUVIO_SUPABASE_ANON_KEY", "NUVIO_SUPABASE_FALLBACK_URL")
+          values = {key: os.environ.get(key, "").strip() for key in keys}
+          for key in keys[:2]:
+              if not values[key]:
+                  raise SystemExit(f"Missing repository secret: {key}")
+          for key in (keys[0], keys[2]):
+              if values[key]:
+                  url = urlsplit(values[key])
+                  if url.scheme != "https" or not url.hostname or url.username or url.password or url.query or url.fragment:
+                      raise SystemExit(f"Invalid HTTPS backend URL: {key}")
+          if values[keys[1]].startswith("sb_secret_"):
+              raise SystemExit("Use a publishable/anon key, never a server secret key")
+          for key, value in values.items():
+              if any(ord(c) < 32 or ord(c) > 126 for c in value):
+                  raise SystemExit(f"Invalid characters in {key}")
+          Path("local.properties").touch()
+          Path("local.dev.properties").touch()
+          with Path("local.dev.properties").open("a", encoding="ascii") as out:
+              for key, value in values.items():
+                  if value:
+                      escaped = value.replace(chr(92), chr(92) * 2)
+                      out.write(f"\n{key}={escaped}\n")
+          print("Authentication build configuration present (values hidden)")
+          PYCODE
 
       - name: Prepare CI signing config
         run: |
