@@ -3695,4 +3695,5 @@
     <string name="filmr_repo_format_error">تعذّرت قراءة المستودع. تحقق من رابط JSON والاتصال.</string>
     <string name="filmr_repo_download_error">تعذّر تنزيل أو التحقق من جميع الإضافات. لم تُحذف الملفات السابقة الصالحة.</string>
     <string name="filmr_repo_partial_error">تم تنزيل %1$d من %2$d إضافات. قوائم تعذّر فتحها: %3$d. عناصر غير صالحة: %4$d. حدّث المستودع لإعادة المحاولة.</string>
+    <string name="stream_quality_up_to">حتى %1$s</string>
 </resources>

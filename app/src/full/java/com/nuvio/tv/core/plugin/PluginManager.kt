@@ -30,6 +30,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.awaitAll
@@ -823,7 +826,7 @@ class PluginManager @Inject constructor(
         val results = enabledScraperList.mapIndexed { index, scraper ->
             async(scraperOrchestrationDispatcher) {
                 if (index > 0) {
-                    kotlinx.coroutines.delay(index * 60L)
+                    kotlinx.coroutines.delay(minOf(index * 20L, 180L))
                 }
                 executeScraperWithSingleFlight(scraper, tmdbId, mediaType, season, episode)
             }
@@ -881,15 +884,18 @@ class PluginManager @Inject constructor(
             Log.d(TAG, "Streaming execution of ${plan.others.size} scrapers for $mediaType:$tmdbId")
         }
 
-        preloadDexExtractors(plan.others)
-        launchPluginScrapers(
-            scrapers = plan.others,
-            tmdbId = tmdbId,
-            mediaType = mediaType,
-            season = season,
-            episode = episode
-        ) { scraper, results ->
+        // JS providers do not depend on DEX extractor registration. Let them
+        // return results while CloudStream's shared extractors are warming up.
+        val dex = plan.others.filter { it.type == RepositoryType.EXTERNAL_DEX }
+        val js = plan.others.filter { it.type != RepositoryType.EXTERNAL_DEX }
+        launchPluginScrapers(js, tmdbId, mediaType, season, episode) { scraper, results ->
             send(scraper to results)
+        }
+        if (dex.isNotEmpty()) {
+            preloadDexExtractors(dex)
+            launchPluginScrapers(dex, tmdbId, mediaType, season, episode) { scraper, results ->
+                send(scraper to results)
+            }
         }
     }
 
@@ -915,7 +921,7 @@ class PluginManager @Inject constructor(
         scrapers.forEachIndexed { index, scraper ->
             launch(scraperOrchestrationDispatcher) {
                 if (index > 0) {
-                    kotlinx.coroutines.delay(index * 60L)
+                    kotlinx.coroutines.delay(minOf(index * 20L, 180L))
                 }
                 try {
                     val results = executeScraperWithSingleFlight(scraper, tmdbId, mediaType, season, episode)
@@ -941,37 +947,31 @@ class PluginManager @Inject constructor(
     ): List<LocalScraperResult> {
         val cacheKey = "${scraper.id}:$tmdbId:$mediaType:$season:$episode"
         
-        // Check if already in flight
-        val existing = inFlightScrapers[cacheKey]
-        if (existing != null) {
-            return try {
-                existing.await()
-            } catch (e: Exception) {
-                emptyList()
-            }
-        }
-        
-        // Create new deferred
         return coroutineScope {
-            val deferred = async {
+            val candidate = async(start = CoroutineStart.LAZY) {
                 scraperSemaphore.withPermit {
                     executeScraper(scraper, tmdbId, mediaType, season, episode)
                 }
             }
-            
-            inFlightScrapers[cacheKey] = deferred
-            
+            val existing = inFlightScrapers.putIfAbsent(cacheKey, candidate)
+            val shared = existing ?: candidate
+            if (existing != null) candidate.cancel()
             try {
-                deferred.await()
+                shared.await()
+            } catch (e: CancellationException) {
+                // Respect cancellation from our caller. A different search that
+                // owned the shared request may have been cancelled independently.
+                currentCoroutineContext().ensureActive()
+                emptyList()
             } catch (e: Exception) {
                 Log.e(TAG, "Scraper ${scraper.name} failed: ${e.message}")
                 emptyList()
             } finally {
-                inFlightScrapers.remove(cacheKey)
+                if (existing == null) inFlightScrapers.remove(cacheKey, candidate)
             }
         }
     }
-    
+
     /**
      * Execute a single scraper, dispatching by type.
      */
@@ -1043,6 +1043,8 @@ class PluginManager @Inject constructor(
             Log.d(TAG, "Scraper ${scraper.name} returned ${results.size} results")
             results.map { it.copy(provider = scraper.name) }
 
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e(TAG, "Failed to execute scraper ${scraper.name}: ${e.message}", e)
             emptyList()
@@ -1072,6 +1074,8 @@ class PluginManager @Inject constructor(
             }
             Log.d(TAG, "DEX scraper ${scraper.name} returned ${results.size} results")
             results.map { it.copy(provider = scraper.name) }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e(TAG, "Failed to execute DEX scraper ${scraper.name}: ${e.message}", e)
             emptyList()

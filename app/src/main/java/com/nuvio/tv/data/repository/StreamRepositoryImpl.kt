@@ -7,7 +7,9 @@ import com.nuvio.tv.core.network.NetworkResult
 import com.nuvio.tv.core.network.safeApiCall
 import com.nuvio.tv.core.debrid.DebridStreamPresentation
 import com.nuvio.tv.core.debrid.LocalDebridAvailabilityService
+import com.nuvio.tv.core.debrid.localAvailabilityHash
 import com.nuvio.tv.core.plugin.PluginManager
+import com.nuvio.tv.domain.model.StreamDebridCacheState
 import com.nuvio.tv.domain.model.pluginBingeGroup
 import com.nuvio.tv.core.plugin.resolvePluginSeasonEpisode
 import com.nuvio.tv.core.profile.ProfileManager
@@ -51,6 +53,8 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.net.URLEncoder
@@ -74,6 +78,7 @@ class StreamRepositoryImpl @Inject constructor(
     private val serverStreams: ServerStreams
 ) : StreamRepository {
     private val streamSearchSessions = StreamSearchSessionCache()
+    private val availabilityChecks = Semaphore(3)
     private val localPluginSearchPaused = MutableStateFlow(false)
 
     override fun setLocalPluginSearchPaused(paused: Boolean) {
@@ -329,13 +334,11 @@ class StreamRepositoryImpl @Inject constructor(
                                         val namedStreams = streamsResult.data.map {
                                             it.copy(addonName = addon.displayName, addonLogo = addon.logo)
                                         }
-                                        resultChannel.send(
-                                            StreamSourceUpdate.Addon(AddonStreams(
+                                        publishAddon(resultChannel, AddonStreams(
                                                 addonName = addon.displayName,
                                                 addonLogo = addon.logo,
                                                 streams = namedStreams
                                             ))
-                                        )
                                     } else {
                                         // Stream endpoint returned empty - try inline
                                         // streams from meta response as fallback.
@@ -343,13 +346,11 @@ class StreamRepositoryImpl @Inject constructor(
                                             addon, type, videoId
                                         )
                                         if (inlineStreams.isNotEmpty()) {
-                                            resultChannel.send(
-                                                StreamSourceUpdate.Addon(AddonStreams(
+                                            publishAddon(resultChannel, AddonStreams(
                                                     addonName = addon.displayName,
                                                     addonLogo = addon.logo,
                                                     streams = inlineStreams
                                                 ))
-                                            )
                                         } else {
                                             attemptedFailures += buildMissingStreamFailure(addon)
                                         }
@@ -381,7 +382,7 @@ class StreamRepositoryImpl @Inject constructor(
                         try {
                             val streams = source.load()
                             if (streams.isNotEmpty()) {
-                                resultChannel.send(StreamSourceUpdate.Addon(AddonStreams(source.name, null, streams)))
+                                publishAddon(resultChannel, AddonStreams(source.name, null, streams))
                             } else {
                                 attemptedFailures += StreamAttemptFailure(
                                     addonName = source.name,
@@ -457,10 +458,7 @@ class StreamRepositoryImpl @Inject constructor(
                 for (result in resultChannel) {
                     when (result) {
                         is StreamSourceUpdate.Addon -> {
-                            val group = result.group
-                            val checking = localDebridAvailabilityService.markChecking(listOf(group)).firstOrNull() ?: group
-                            val checked = localDebridAvailabilityService.annotateCachedAvailability(listOf(checking)).firstOrNull() ?: checking
-                            mergePresentedResult(accumulatedResults, checked, debridSettings)
+                            mergePresentedResult(accumulatedResults, result.group, debridSettings)
                         }
                         // Each update replaces the entire snapshot: sorting, deduplication or the
                         // result limit can remove releases from a previously emitted group.
@@ -580,6 +578,29 @@ class StreamRepositoryImpl @Inject constructor(
         }
     }
 
+    // Keep slow availability lookups off the shared result consumer. Direct links
+    // bypass them, while torrent groups retain the original eligibility checks.
+    private suspend fun publishAddon(channel: Channel<StreamSourceUpdate>, group: AddonStreams) {
+        val checked = if (group.streams.none { it.localAvailabilityHash() != null }) group else {
+            availabilityChecks.withPermit {
+                val checking = localDebridAvailabilityService.markChecking(listOf(group)).firstOrNull() ?: group
+                try {
+                    localDebridAvailabilityService.annotateCachedAvailability(listOf(checking)).firstOrNull() ?: checking
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    checking.copy(streams = checking.streams.map { stream ->
+                        val status = stream.debridCacheStatus
+                        if (status?.state == StreamDebridCacheState.CHECKING)
+                            stream.copy(debridCacheStatus = status.copy(state = StreamDebridCacheState.UNKNOWN))
+                        else stream
+                    })
+                }
+            }
+        }
+        channel.send(StreamSourceUpdate.Addon(checked))
+    }
+
     private fun mergePresentedResult(
         accumulatedResults: MutableList<AddonStreams>,
         result: AddonStreams,
@@ -647,24 +668,34 @@ class StreamRepositoryImpl @Inject constructor(
                 emptyMap()
             }
 
-            // Collect streaming results from each scraper
-            pluginManager.executeScrapersStreaming(
-                tmdbId = pluginId,
-                mediaType = mediaType,
-                season = season,
-                episode = episode,
-                priorityBingeGroup = priorityBingeGroup,
-                preferredPluginOnly = preferredPluginOnly
-            ).collect { (scraper, results) ->
-                if (results.isNotEmpty()) {
-                    val addonName = scraper.pluginAddonName(groupByRepository, repositoriesById)
-                    val addonStreams = AddonStreams(
-                        addonName = addonName,
-                        addonLogo = if (groupByRepository) null else scraper.logo,
-                        streams = results.map { result -> result.toPluginStream(scraper, addonName) }
-                    )
-                    resultChannel.send(StreamSourceUpdate.Addon(addonStreams))
-                    Log.d(TAG, "Streamed ${results.size} results from ${scraper.name}")
+            // Collect streaming results without serializing per-source cache checks.
+            coroutineScope {
+                pluginManager.executeScrapersStreaming(
+                    tmdbId = pluginId,
+                    mediaType = mediaType,
+                    season = season,
+                    episode = episode,
+                    priorityBingeGroup = priorityBingeGroup,
+                    preferredPluginOnly = preferredPluginOnly
+                ).collect { (scraper, results) ->
+                    if (results.isNotEmpty()) {
+                        val addonName = scraper.pluginAddonName(groupByRepository, repositoriesById)
+                        val addonStreams = AddonStreams(
+                            addonName = addonName,
+                            addonLogo = if (groupByRepository) null else scraper.logo,
+                            streams = results.map { result -> result.toPluginStream(scraper, addonName) }
+                        )
+                        launch {
+                            try {
+                                publishAddon(resultChannel, addonStreams)
+                                Log.d(TAG, "Streamed ${results.size} results from ${scraper.name}")
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                Log.w(TAG, "Source availability check failed")
+                            }
+                        }
+                    }
                 }
             }
         } catch (e: Exception) {

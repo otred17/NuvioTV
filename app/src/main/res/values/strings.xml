@@ -3664,4 +3664,5 @@
     <string name="filmr_repo_format_error">Could not read the repository. Check the JSON link and connection.</string>
     <string name="filmr_repo_download_error">No extensions could be downloaded or validated. Existing working files were kept.</string>
     <string name="filmr_repo_partial_error">Downloaded %1$d of %2$d extensions. Unavailable lists: %3$d. Invalid entries: %4$d. Refresh to retry.</string>
+    <string name="stream_quality_up_to">Up to %1$s</string>
 </resources>
