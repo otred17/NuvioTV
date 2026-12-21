@@ -1,5 +1,7 @@
 package com.nuvio.tv.ui.screens.home
 
+import com.nuvio.tv.core.translate.rememberTranslatedDescription
+
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 import androidx.activity.compose.BackHandler
@@ -874,10 +876,11 @@ private fun SectionDivider(
             .fillMaxWidth()
             .padding(top = NuvioTheme.spacing.xl, bottom = NuvioTheme.spacing.md)
     ) {
+        val translatedNameText = rememberTranslatedDescription(catalogName)
         Text(
-            text = catalogName,
+            text = translatedNameText,
             style = MaterialTheme.typography.headlineMedium.copy(
-                textDirection = catalogName.contentTextDirection()
+                textDirection = translatedNameText.contentTextDirection()
             ),
             color = NuvioTheme.colors.TextPrimary
         )

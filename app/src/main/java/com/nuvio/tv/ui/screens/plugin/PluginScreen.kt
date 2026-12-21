@@ -1582,7 +1582,11 @@ private fun TypeBadge(type: String) {
             .padding(horizontal = 6.dp, vertical = NuvioTheme.spacing.xxs)
     ) {
         Text(
-            text = type.uppercase(),
+            text = when (type.lowercase()) {
+                "movie" -> stringResource(R.string.type_movie)
+                "series", "show", "tv" -> stringResource(R.string.type_series)
+                else -> type.uppercase()
+            },
             style = MaterialTheme.typography.labelSmall,
             color = color
         )

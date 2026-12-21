@@ -5,6 +5,8 @@
 
 package com.nuvio.tv.ui.screens.player
 
+import com.nuvio.tv.core.translate.rememberTranslatedDescription
+
 import com.nuvio.tv.ui.util.towardEnd
 import com.nuvio.tv.ui.util.isRtlLayout
 import androidx.compose.runtime.mutableStateMapOf
@@ -3032,7 +3034,7 @@ private fun PlayerControlsOverlay(
                     }
 
                     Text(
-                        text = displayName,
+                        text = rememberTranslatedDescription(displayName),
                         modifier = Modifier.reportRightEdge("name", titleRights),
                         style = MaterialTheme.typography.headlineMedium,
                         color = Color.White,
@@ -3050,6 +3052,7 @@ private fun PlayerControlsOverlay(
                         val localizedEpisodeTitle = uiState.currentEpisodeTitle
                             ?.takeIf { it.isNotBlank() }
                             ?.localizeEpisodeTitle(appContext)
+                            ?.let { rememberTranslatedDescription(it) }
                         val episodeInfo = if (localizedEpisodeTitle != null) {
                             "$seasonEpisodeCode • $localizedEpisodeTitle"
                         } else {

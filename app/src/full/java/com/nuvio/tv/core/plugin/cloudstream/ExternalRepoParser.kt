@@ -2,150 +2,170 @@ package com.nuvio.tv.core.plugin.cloudstream
 
 import android.util.Log
 import com.nuvio.tv.BuildConfig
+import com.nuvio.tv.core.network.IPv4FirstDns
 import com.nuvio.tv.domain.model.ExternalPluginEntry
 import com.nuvio.tv.domain.model.ExternalRepoManifest
 import com.squareup.moshi.Moshi
-import com.squareup.moshi.Types
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
-import com.nuvio.tv.core.network.IPv4FirstDns
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import javax.inject.Inject
 import javax.inject.Singleton
 
 private const val TAG = "ExternalRepoParser"
+private const val MAX_JSON = 5L * 1024 * 1024
 
-/**
- * Result of parsing an external repository URL.
- */
 data class ExternalRepoParseResult(
     val name: String,
     val description: String?,
-    val plugins: List<ExternalPluginEntry>
+    val plugins: List<ExternalPluginEntry>,
+    val failedLists: Int = 0,
+    val invalidEntries: Int = 0
 )
 
-/**
- * Parses external extension repository formats.
- *
- * Supports two formats:
- * 1. Repo manifest with `pluginLists` URLs pointing to separate plugins.json files
- * 2. Direct plugins array (list of [ExternalPluginEntry])
- */
+/** Normalize only known repository link forms; keep case, path, query and credentials untouched. */
+internal fun normalizeExternalRepoLink(input: String): String {
+    var value = input.trim()
+    if (value.startsWith("cloudstreamrepo://", ignoreCase = true)) {
+        val rest = value.substringAfter("://")
+        value = if (rest.startsWith("https://", true) || rest.startsWith("http://", true)) rest else "https://$rest"
+    }
+    val parsed = value.toHttpUrlOrNull() ?: return value
+    if (parsed.host == "github.com") {
+        val parts = parsed.pathSegments
+        if (parts.size >= 5 && (parts[2] == "blob" || parts[2] == "raw")) {
+            return parsed.newBuilder().host("raw.githubusercontent.com")
+                .removePathSegment(2).fragment(null).build().toString()
+        }
+    }
+    return value
+}
+
 @Singleton
-class ExternalRepoParser @Inject constructor(
-    private val moshi: Moshi
-) {
+class ExternalRepoParser @Inject constructor(moshi: Moshi) {
     private val httpClient = OkHttpClient.Builder()
         .dns(IPv4FirstDns())
-        .connectTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
-        .readTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
+        .connectTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
+        .readTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
+        .callTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
         .followRedirects(true)
         .build()
 
-    private val repoManifestAdapter = moshi.adapter(ExternalRepoManifest::class.java)
-    private val pluginListType = Types.newParameterizedType(List::class.java, ExternalPluginEntry::class.java)
-    private val pluginListAdapter = moshi.adapter<List<ExternalPluginEntry>>(pluginListType)
+    private val manifestAdapter = moshi.adapter(ExternalRepoManifest::class.java)
+    private val entryAdapter = moshi.adapter(ExternalPluginEntry::class.java)
+    private val jsonAdapter = moshi.adapter(Any::class.java)
+    private val fetchLimit = Semaphore(4)
 
-    /**
-     * Try to parse the given URL as an external repository.
-     * Returns null if the content doesn't match any known external format.
-     */
+    private data class Document(val url: HttpUrl, val json: Any?)
+    private data class PluginList(val plugins: List<ExternalPluginEntry>, val invalidEntries: Int)
+
     suspend fun tryParse(url: String): ExternalRepoParseResult? = withContext(Dispatchers.IO) {
-        val body = fetchBody(url) ?: return@withContext null
-        val trimmed = body.trim()
-
-        // Try as repo manifest (has "pluginLists" key)
-        if (trimmed.contains("\"pluginLists\"")) {
-            try {
-                val manifest = repoManifestAdapter.fromJson(trimmed)
-                if (manifest != null && manifest.pluginLists.isNotEmpty()) {
-                    Log.d(TAG, "Parsed as repo manifest: ${manifest.name}, ${manifest.pluginLists.size} plugin lists")
-                    val allPlugins = coroutineScope {
-                        manifest.pluginLists.map { listUrl ->
-                            async {
-                                val resolvedUrl = resolveUrl(url, listUrl)
-                                fetchPluginList(resolvedUrl) ?: emptyList()
-                            }
-                        }.awaitAll().flatten()
+        val root = fetchDocument(normalizeExternalRepoLink(url)) ?: return@withContext null
+        val value = root.json
+        if (value is Map<*, *> && value.containsKey("pluginLists")) {
+            val manifest = try {
+                manifestAdapter.fromJsonValue(value)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                return@withContext null
+            } ?: return@withContext null
+            if (manifest.pluginLists.isEmpty()) return@withContext null
+            val lists = coroutineScope {
+                manifest.pluginLists.distinct().map { listUrl ->
+                    async {
+                        val resolved = resolve(root.url, listUrl) ?: return@async null
+                        val doc = fetchLimit.withPermit { fetchDocument(resolved) } ?: return@async null
+                        parseEntries(doc)
                     }
-                    return@withContext ExternalRepoParseResult(
-                        name = manifest.name,
-                        description = manifest.description,
-                        plugins = allPlugins
-                    )
-                }
-            } catch (e: Exception) {
-                Log.d(TAG, "Not a repo manifest: ${e.message}")
+                }.awaitAll()
             }
+            val plugins = lists.filterNotNull().flatMap { it.plugins }.distinctBy { it.internalName }
+            // An unavailable list must not be mistaken for a successful empty repository.
+            if (plugins.isEmpty()) return@withContext null
+            return@withContext ExternalRepoParseResult(
+                manifest.name,
+                manifest.description,
+                plugins,
+                failedLists = lists.count { it == null },
+                invalidEntries = lists.filterNotNull().sumOf { it.invalidEntries }
+            )
         }
+        val parsed = parseEntries(root) ?: return@withContext null
+        if (parsed.plugins.isEmpty()) return@withContext null
+        ExternalRepoParseResult(
+            root.url.pathSegments.lastOrNull()?.removeSuffix(".json")?.takeIf { it.isNotBlank() }
+                ?: "External Repository",
+            null,
+            parsed.plugins.distinctBy { it.internalName },
+            invalidEntries = parsed.invalidEntries
+        )
+    }
 
-        // Try as direct plugins array (has "internalName" or "tvTypes")
-        if (trimmed.startsWith("[")) {
+    private fun parseEntries(document: Document): PluginList? {
+        val items = when (val root = document.json) {
+            is List<*> -> root
+            is Map<*, *> -> root["plugins"] as? List<*>
+            else -> null
+        } ?: return null
+        val plugins = items.mapNotNull { raw ->
             try {
-                val plugins = pluginListAdapter.fromJson(trimmed)
-                if (!plugins.isNullOrEmpty() && plugins.first().internalName.isNotBlank()) {
-                    Log.d(TAG, "Parsed as direct plugins list: ${plugins.size} plugins")
-                    val repoName = inferRepoName(url)
-                    return@withContext ExternalRepoParseResult(
-                        name = repoName,
-                        description = null,
-                        plugins = plugins
-                    )
-                }
-            } catch (e: Exception) {
-                Log.d(TAG, "Not a direct plugins list: ${e.message}")
+                val entry = entryAdapter.fromJsonValue(raw) ?: return@mapNotNull null
+                if (entry.internalName.isBlank() || entry.name.isBlank()) return@mapNotNull null
+                val url = resolve(document.url, entry.url) ?: return@mapNotNull null
+                entry.copy(url = url, iconUrl = entry.iconUrl?.let { resolve(document.url, it) })
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // A malformed entry does not invalidate other entries in the list.
+                null
             }
         }
-
-        null
+        return PluginList(plugins, items.size - plugins.size)
     }
 
-    private suspend fun fetchPluginList(url: String): List<ExternalPluginEntry>? = withContext(Dispatchers.IO) {
-        val body = fetchBody(url) ?: return@withContext null
-        try {
-            pluginListAdapter.fromJson(body.trim())
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to parse plugin list from $url: ${e.message}")
-            null
-        }
+    private fun resolve(base: HttpUrl, url: String): String? {
+        val value = url.trim()
+        if (value.isEmpty()) return null
+        val resolved = base.resolve(value) ?: return null
+        return normalizeExternalRepoLink(resolved.toString())
     }
 
-    private fun fetchBody(url: String): String? {
+    private fun fetchDocument(url: String): Document? {
         return try {
             val request = Request.Builder()
                 .url(url)
                 .header("User-Agent", "Nuvio/${BuildConfig.VERSION_NAME.ifBlank { "dev" }} NuvioTV/1.0")
+                .header("Accept", "application/json, */*")
                 .header("Cache-Control", "no-cache")
                 .build()
             httpClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
-                    Log.e(TAG, "HTTP ${response.code} for $url")
+                    Log.w(TAG, "Repository HTTP ${response.code}")
                     return null
                 }
-                response.body?.string()
+                val body = response.body ?: return null
+                if (body.contentLength() > MAX_JSON) return null
+                val source = body.source()
+                if (source.request(MAX_JSON + 1)) return null
+                val content = source.readUtf8().removePrefix("\uFEFF")
+                // Relative paths must use the destination of the redirect, not the initially supplied URL.
+                Document(response.request.url, jsonAdapter.fromJson(content))
             }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to fetch $url: ${e.message}")
+            Log.w(TAG, "Repository fetch/parse failed: ${e.javaClass.simpleName}")
             null
         }
-    }
-
-    private fun resolveUrl(baseUrl: String, relativeUrl: String): String {
-        if (relativeUrl.startsWith("http://") || relativeUrl.startsWith("https://")) {
-            return relativeUrl
-        }
-        val base = baseUrl.substringBeforeLast("/")
-        return "$base/$relativeUrl"
-    }
-
-    private fun inferRepoName(url: String): String {
-        // Try to extract a meaningful name from the URL
-        val path = url.substringAfter("://").substringBefore("?")
-        val segments = path.split("/").filter { it.isNotBlank() }
-        return segments.lastOrNull()?.removeSuffix(".json") ?: "External Repository"
     }
 }

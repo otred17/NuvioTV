@@ -1,5 +1,7 @@
 package com.nuvio.tv.ui.screens.detail
 
+import com.nuvio.tv.core.translate.rememberTranslatedDescription
+
 import com.nuvio.tv.core.util.formatRuntimeMinutes
 import com.nuvio.tv.ui.theme.NuvioMotion
 
@@ -255,7 +257,7 @@ fun HeroContentSection(
                     exit = fadeOut(tween(NuvioMotion.tokens.durations.overlay))
                 ) {
                     Text(
-                        text = meta.name,
+                        text = rememberTranslatedDescription(meta.name),
                         style = MaterialTheme.typography.displayMedium,
                         color = NuvioTheme.colors.TextPrimary,
                         modifier = Modifier.padding(bottom = NuvioTheme.spacing.sm)
@@ -758,13 +760,17 @@ private fun MetaInfoRow(
     }
     Log.d("HeroBadge", "name=${meta.name} ageRating=${meta.ageRating} status=${meta.status} ageRatingBadge=$ageRatingBadge statusBadge=$statusBadge")
     val translatedCountry = meta.country?.trim()?.takeIf { it.isNotBlank() }?.let {
-        com.nuvio.tv.core.translate.rememberTranslatedDescription(it)
+        rememberTranslatedDescription(normalizeCountryLabel(it))
     }
-    val secondaryItems = remember(runtimeText, translatedCountry, meta.language) {
+    val translatedLanguage = meta.language?.trim()?.takeIf { it.isNotBlank() }?.let {
+        val label = if (it.matches(Regex("[A-Za-z]{2,3}"))) Locale(it).getDisplayLanguage(Locale.getDefault()) else it
+        rememberTranslatedDescription(label)
+    }
+    val secondaryItems = remember(runtimeText, translatedCountry, translatedLanguage) {
         buildList<String> {
             runtimeText?.takeIf { it.isNotBlank() }?.let { add(it) }
-            translatedCountry?.let { add(normalizeCountryLabel(it)) }
-            meta.language?.trim()?.takeIf { it.isNotBlank() }?.let { add(it.uppercase()) }
+            translatedCountry?.let { add(it) }
+            translatedLanguage?.let { add(it) }
         }
     }
 
@@ -777,7 +783,7 @@ private fun MetaInfoRow(
         ) {
             if (meta.genres.isNotEmpty()) {
                 Text(
-                    text = genresText,
+                    text = rememberTranslatedDescription(genresText),
                     modifier = Modifier.weight(1f, fill = false),
                     style = MaterialTheme.typography.labelLarge,
                     color = NuvioTheme.extendedColors.textSecondary,

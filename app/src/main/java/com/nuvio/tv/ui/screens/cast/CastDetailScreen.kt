@@ -1,5 +1,7 @@
 package com.nuvio.tv.ui.screens.cast
 
+import com.nuvio.tv.core.translate.rememberTranslatedDescription
+
 import com.nuvio.tv.ui.util.isRtlLayout
 import androidx.compose.ui.graphics.graphicsLayer
 import com.nuvio.tv.ui.theme.NuvioTheme
@@ -486,12 +488,13 @@ private fun HeroSection(
                 .padding(top = NuvioTheme.spacing.xs)
         ) {
             // Name
+            val translatedNameText = rememberTranslatedDescription(person.name)
             Text(
-                text = person.name,
+                text = translatedNameText,
                 style = MaterialTheme.typography.headlineLarge.copy(
                     fontWeight = FontWeight.Bold,
                     letterSpacing = (-0.5).sp,
-                    textDirection = person.name.contentTextDirection()
+                    textDirection = translatedNameText.contentTextDirection()
                 ),
                 color = NuvioTheme.colors.TextPrimary,
                 maxLines = 1,

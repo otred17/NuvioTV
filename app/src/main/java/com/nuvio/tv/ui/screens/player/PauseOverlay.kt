@@ -1,5 +1,7 @@
 package com.nuvio.tv.ui.screens.player
 
+import com.nuvio.tv.core.translate.rememberTranslatedDescription
+
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 import androidx.compose.foundation.layout.Arrangement
@@ -193,7 +195,7 @@ private fun PauseMetadataView(
                     )
                 } else {
                     Text(
-                        text = title,
+                        text = rememberTranslatedDescription(title),
                         modifier = Modifier.align(title.contentTextDirection().toAbsoluteAlignment()),
                         style = MaterialTheme.typography.headlineLarge,
                         color = Color.White,
@@ -203,7 +205,7 @@ private fun PauseMetadataView(
                 }
             } else {
                 Text(
-                    text = title,
+                    text = rememberTranslatedDescription(title),
                     modifier = Modifier.align(title.contentTextDirection().toAbsoluteAlignment()),
                     style = MaterialTheme.typography.headlineLarge,
                     color = Color.White,
@@ -230,9 +232,10 @@ private fun PauseMetadataView(
             if (!episodeTitle.isNullOrBlank()) {
                 val context = LocalContext.current
                 val episodeName = episodeTitle.localizeEpisodeTitle(context)
+                val translatedEpisodeTitleText = rememberTranslatedDescription(episodeName)
                 Text(
-                    text = episodeName,
-                    style = MaterialTheme.typography.titleLarge.copy(textDirection = episodeName.contentTextDirection()),
+                    text = translatedEpisodeTitleText,
+                    style = MaterialTheme.typography.titleLarge.copy(textDirection = translatedEpisodeTitleText.contentTextDirection()),
                     color = Color.White,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -293,7 +296,7 @@ private fun CastChip(
         shape = CardDefaults.shape(shape = RoundedCornerShape(NuvioTheme.radii.md))
     ) {
         Text(
-            text = member.name,
+            text = rememberTranslatedDescription(member.name),
             style = MaterialTheme.typography.bodyMedium,
             color = Color.White,
             modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
@@ -359,7 +362,7 @@ private fun CastDetailView(
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = member.name,
+                    text = rememberTranslatedDescription(member.name),
                     style = MaterialTheme.typography.headlineMedium,
                     color = Color.White,
                     fontWeight = FontWeight.SemiBold,

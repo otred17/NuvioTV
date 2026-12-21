@@ -1,5 +1,7 @@
 package com.nuvio.tv.ui.screens.detail
 
+import com.nuvio.tv.core.translate.rememberTranslatedDescription
+
 import com.nuvio.tv.ui.util.towardEnd
 import com.nuvio.tv.ui.util.isRtlLayout
 import android.content.Context
@@ -509,11 +511,12 @@ internal fun EpisodeOptionsOverlay(
                         }
                     }
 
+                    val translatedEpisodeTitleText = rememberTranslatedDescription(title)
                     Text(
-                        text = title,
+                        text = translatedEpisodeTitleText,
                         modifier = Modifier.align(title.contentTextDirection().toAbsoluteAlignment()),
                         style = (if (isNoneStyle) MaterialTheme.typography.displayLarge else titleStyle)
-                            .copy(textDirection = title.contentTextDirection()),
+                            .copy(textDirection = translatedEpisodeTitleText.contentTextDirection()),
                         color = Color.White,
                         maxLines = if (isNoneStyle) 3 else Int.MAX_VALUE,
                         overflow = TextOverflow.Ellipsis

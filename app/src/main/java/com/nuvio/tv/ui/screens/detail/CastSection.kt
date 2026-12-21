@@ -1,5 +1,7 @@
 package com.nuvio.tv.ui.screens.detail
 
+import com.nuvio.tv.core.translate.rememberTranslatedDescription
+
 import com.nuvio.tv.ui.theme.NuvioTheme
 import com.nuvio.tv.domain.model.CardDepthSurface
 import com.nuvio.tv.ui.components.LocalCardDepthStyle
@@ -549,10 +551,11 @@ private fun CastMemberItem(
                 .fillMaxWidth()
                 .height(labelAreaHeight)
         ) {
+            val translatedNameText = rememberTranslatedDescription(member.name)
             Text(
-                text = member.name,
+                text = translatedNameText,
                 modifier = Modifier.align(member.name.contentTextDirection().toAbsoluteAlignment()),
-                style = nameStyle.copy(textDirection = member.name.contentTextDirection()),
+                style = nameStyle.copy(textDirection = translatedNameText.contentTextDirection()),
                 color = NuvioTheme.colors.TextSecondary,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis

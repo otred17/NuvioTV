@@ -2,6 +2,8 @@
 
 package com.nuvio.tv.ui.screens.home
 
+import com.nuvio.tv.core.translate.rememberTranslatedDescription
+
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 import android.view.KeyEvent as AndroidKeyEvent
@@ -590,7 +592,7 @@ internal fun ModernRowSection(
         val rowTitleStyle = remember(titleMediumStyle) {
             titleMediumStyle.copy(fontWeight = FontWeight.SemiBold)
         }
-        val rowTitle = row.title
+        val rowTitle = if (row.catalogId != null) rememberTranslatedDescription(row.title) else row.title
         val textColor = NuvioTheme.colors.TextPrimary
         val textModifier = remember(rowTitleBottom) {
             Modifier.padding(start = 52.dp, bottom = rowTitleBottom)
@@ -1528,11 +1530,12 @@ private fun ModernCarouselCard(
                     alignment = Alignment.CenterStart
                 )
             } else if ((useLandscapeOverlayTreatment || isBackdropExpanded) && !isCollectionFolder && !(useLandscapeAsExpanded && !trailerFirstFrameRendered) && (effectiveIgnoreLandscapePoster || item.metaPreview?.landscapePoster.isNullOrBlank() || customPosterLoadFailed)) {
-                val overlayTitleStyle = remember(item.title, titleStyle) {
-                    titleStyle.copy(textDirection = item.title.contentTextDirection())
+                val translatedTitle = rememberTranslatedDescription(item.title)
+                val overlayTitleStyle = remember(translatedTitle, titleStyle) {
+                    titleStyle.copy(textDirection = translatedTitle.contentTextDirection())
                 }
                 NuvioFastText(
-                    text = item.title,
+                    text = translatedTitle,
                     style = overlayTitleStyle,
                     color = Color.White,
                     maxLines = 2,
@@ -1570,13 +1573,14 @@ private fun ModernCarouselCard(
         ) {
             renderCard()
             if (item.title.isNotBlank()) {
-                val resolvedLabelTitleStyle = remember(item.title, labelTitleStyle) {
-                    labelTitleStyle.copy(textDirection = item.title.contentTextDirection())
+                val translatedTitle = if (isCollectionFolder) item.title else rememberTranslatedDescription(item.title)
+                val resolvedLabelTitleStyle = remember(translatedTitle, labelTitleStyle) {
+                    labelTitleStyle.copy(textDirection = translatedTitle.contentTextDirection())
                 }
                 val labelSmallStyle = MaterialTheme.typography.labelSmall
                 val labelHorizontalPadding = NuvioTheme.spacing.xs
                 NuvioFastText(
-                    text = item.title,
+                    text = translatedTitle,
                     style = resolvedLabelTitleStyle,
                     color = NuvioTheme.colors.TextPrimary,
                     maxLines = 1,

@@ -5,6 +5,8 @@
 
 package com.nuvio.tv.ui.screens.player
 
+import com.nuvio.tv.core.translate.rememberTranslatedDescription
+
 import com.nuvio.tv.ui.util.isRtlLayout
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -324,10 +326,11 @@ internal fun StreamSourcesSidePanel(
             val localizedEpisodeTitle = uiState.currentEpisodeTitle
                 ?.takeIf { it.isNotBlank() }
                 ?.localizeEpisodeTitle(context)
+                ?.let { rememberTranslatedDescription(it) }
             val contentInfoText = when {
                 seasonEpisodeCode != null && localizedEpisodeTitle != null -> "$seasonEpisodeCode • $localizedEpisodeTitle"
                 seasonEpisodeCode != null -> seasonEpisodeCode
-                else -> uiState.title
+                else -> rememberTranslatedDescription(uiState.title)
             }
             Text(
                 text = contentInfoText,

@@ -7,6 +7,8 @@ import com.nuvio.tv.core.plugin.cloudstream.tvTypeFromString
 import com.nuvio.tv.core.plugin.cloudstream.ExternalExtensionLoader
 import com.nuvio.tv.core.plugin.cloudstream.ExternalExtensionRunner
 import com.nuvio.tv.core.plugin.cloudstream.ExternalRepoParser
+import com.nuvio.tv.core.plugin.cloudstream.normalizeExternalRepoLink
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import com.nuvio.tv.data.local.PluginDataStore
 import com.nuvio.tv.data.local.PluginSyncProfile
 import com.nuvio.tv.domain.model.ExternalPluginEntry
@@ -103,7 +105,7 @@ class PluginManager @Inject constructor(
      * External repos often use schemes like "cloudstreamrepo://" or "stremio://".
      */
     private fun sanitizeScheme(url: String): String {
-        val trimmed = url.trim()
+        val trimmed = normalizeExternalRepoLink(url)
         // Replace any non-http(s) scheme with https://
         val schemeEnd = trimmed.indexOf("://")
         if (schemeEnd > 0) {
@@ -149,11 +151,11 @@ class PluginManager @Inject constructor(
                 .build()
 
             noRedirectClient.newCall(request).execute().use { response ->
-                if (response.code in 301..302) {
+                if (response.code in setOf(301, 302, 303, 307, 308)) {
                     val location = response.header("Location")
                     if (!location.isNullOrBlank()) {
                         Log.d(TAG, "Short code '$code' resolved to: $location")
-                        return sanitizeScheme(location)
+                        return sanitizeScheme(response.request.url.resolve(location)?.toString() ?: location)
                     }
                 }
                 // Some shorteners return 200 with a meta refresh or JS redirect
@@ -188,11 +190,12 @@ class PluginManager @Inject constructor(
 
     private fun canonicalizeManifestUrl(url: String): String {
         val trimmed = sanitizeScheme(url).trimEnd('/')
-        return if (trimmed.endsWith(MANIFEST_SUFFIX, ignoreCase = true)) {
-            trimmed
-        } else {
-            "$trimmed$MANIFEST_SUFFIX"
+        val parsed = trimmed.toHttpUrlOrNull()
+        if (parsed != null) {
+            if (parsed.encodedPath.trimEnd('/').endsWith(MANIFEST_SUFFIX, ignoreCase = true)) return parsed.toString()
+            return parsed.newBuilder().encodedPath(parsed.encodedPath.trimEnd('/') + MANIFEST_SUFFIX).build().toString()
         }
+        return if (trimmed.endsWith(MANIFEST_SUFFIX, ignoreCase = true)) trimmed else "$trimmed$MANIFEST_SUFFIX"
     }
 
     /**
@@ -202,14 +205,17 @@ class PluginManager @Inject constructor(
     private fun canonicalizeRepoUrl(url: String): String {
         val trimmed = sanitizeScheme(url).trimEnd('/')
         // If URL already ends with a .json file, it's likely an external repo URL — keep as-is
-        if (trimmed.substringAfterLast("/").endsWith(".json", ignoreCase = true)) {
+        if (trimmed.toHttpUrlOrNull()?.pathSegments?.lastOrNull()?.endsWith(".json", ignoreCase = true) == true) {
             return trimmed
         }
         // Otherwise canonicalize as NuvioTV manifest
         return canonicalizeManifestUrl(trimmed)
     }
 
-    private fun normalizeUrl(url: String): String = canonicalizeRepoUrl(url).lowercase()
+    private fun normalizeUrl(url: String): String {
+        val canonical = canonicalizeRepoUrl(url)
+        return canonical.toHttpUrlOrNull()?.newBuilder()?.fragment(null)?.build()?.toString() ?: canonical
+    }
     
     // Single-flight map to prevent duplicate scraper executions
     private val inFlightScrapers = ConcurrentHashMap<String, kotlinx.coroutines.Deferred<List<LocalScraperResult>>>()
@@ -323,7 +329,7 @@ class PluginManager @Inject constructor(
                 Log.d(TAG, "Input looks like a short code: '$manifestUrl'")
                 resolveShortCode(manifestUrl.trim())
                     ?: return@withContext Result.failure(
-                        Exception("Failed to resolve short code: $manifestUrl")
+                        PluginRepositoryProblem(PluginRepositoryProblem.Kind.SHORT_CODE)
                     )
             } else {
                 sanitizeScheme(manifestUrl).trimEnd('/')
@@ -335,7 +341,7 @@ class PluginManager @Inject constructor(
             if (existingRepository != null) {
                 return@withContext Result.success(existingRepository)
             }
-            val filename = sanitizedUrl.substringAfterLast("/")
+            val filename = sanitizedUrl.toHttpUrlOrNull()?.pathSegments?.lastOrNull().orEmpty()
             val isExplicitJsonFile = filename.endsWith(".json", ignoreCase = true)
                     && !filename.equals("manifest.json", ignoreCase = true)
 
@@ -350,7 +356,7 @@ class PluginManager @Inject constructor(
             }
 
             // Try NuvioTV format (with canonicalized /manifest.json URL)
-            val canonicalManifestUrl = canonicalizeManifestUrl(sanitizedUrl)
+            val canonicalManifestUrl = if (isExplicitJsonFile) sanitizedUrl else canonicalizeManifestUrl(sanitizedUrl)
             Log.d(TAG, "Trying NuvioTV manifest: $canonicalManifestUrl")
 
             val manifest = fetchManifest(canonicalManifestUrl)
@@ -365,9 +371,17 @@ class PluginManager @Inject constructor(
                 if (externalResult != null) {
                     return@withContext addExternalRepository(sanitizedUrl, externalResult)
                 }
+                if (canonicalManifestUrl != sanitizedUrl) {
+                    val manifestResult = externalRepoParser.tryParse(canonicalManifestUrl)
+                    if (manifestResult != null) {
+                        return@withContext addExternalRepository(canonicalManifestUrl, manifestResult)
+                    }
+                }
             }
 
-            Result.failure(Exception("Failed to parse repository: unrecognized format"))
+            Result.failure(PluginRepositoryProblem(PluginRepositoryProblem.Kind.UNRECOGNIZED))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (e: Exception) {
             Log.e(TAG, "Failed to add repository: ${e.message}", e)
             Result.failure(e)
@@ -410,6 +424,8 @@ class PluginManager @Inject constructor(
 
             // Fall back to full auto-detection
             addRepositoryLocked(sanitizedUrl)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (e: Exception) {
             Log.e(TAG, "Failed to add repository with hint: ${e.message}", e)
             Result.failure(e)
@@ -469,10 +485,17 @@ class PluginManager @Inject constructor(
         )
 
         dataStore.addRepository(repo)
-        downloadDexExtensions(repo.id, parseResult.plugins)
-
-        Log.d(TAG, "External repository added: ${repo.name} with ${parseResult.plugins.size} extensions")
+        val downloaded = downloadDexExtensions(repo.id, parseResult.plugins)
+        if (downloaded == 0) {
+            // Keep no empty newly-installed repository; user can retry the same URL.
+            dataStore.removeRepository(repo.id)
+            return Result.failure(PluginRepositoryProblem(PluginRepositoryProblem.Kind.DOWNLOADS))
+        }
+        Log.d(TAG, "External repository added: ${repo.name} with $downloaded extensions")
         triggerRemoteSync()
+        if (downloaded < parseResult.plugins.size || parseResult.failedLists > 0 || parseResult.invalidEntries > 0) {
+            return Result.failure(PluginRepositoryProblem(PluginRepositoryProblem.Kind.PARTIAL, downloaded, parseResult.plugins.size, parseResult.failedLists, parseResult.invalidEntries))
+        }
         return Result.success(repo)
     }
     
@@ -663,6 +686,8 @@ class PluginManager @Inject constructor(
             downloadJsScrapers(repo.id, repo.url, manifest.scrapers)
 
             Result.success(Unit)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (e: Exception) {
             Log.e(TAG, "Failed to refresh repository: ${e.message}", e)
             Result.failure(e)
@@ -671,18 +696,23 @@ class PluginManager @Inject constructor(
 
     private suspend fun refreshExternalRepository(repo: PluginRepository): Result<Unit> {
         val parseResult = externalRepoParser.tryParse(repo.url)
-            ?: return Result.failure(Exception("Failed to parse external repository"))
-
+            ?: return Result.failure(PluginRepositoryProblem(PluginRepositoryProblem.Kind.UNRECOGNIZED))
+        val downloaded = downloadDexExtensions(repo.id, parseResult.plugins)
+        if (downloaded == 0) {
+            return Result.failure(PluginRepositoryProblem(PluginRepositoryProblem.Kind.DOWNLOADS))
+        }
+        val complete = downloaded == parseResult.plugins.size &&
+            parseResult.failedLists == 0 && parseResult.invalidEntries == 0
         val updatedRepo = repo.copy(
             name = parseResult.name,
-            lastUpdated = System.currentTimeMillis(),
-            scraperCount = parseResult.plugins.size
+            description = parseResult.description,
+            lastUpdated = if (complete) System.currentTimeMillis() else repo.lastUpdated,
+            scraperCount = if (complete) parseResult.plugins.size else maxOf(repo.scraperCount, parseResult.plugins.size)
         )
         dataStore.updateRepository(updatedRepo)
-
-        downloadDexExtensions(repo.id, parseResult.plugins)
-
-        return Result.success(Unit)
+        return if (complete) Result.success(Unit) else Result.failure(
+            PluginRepositoryProblem(PluginRepositoryProblem.Kind.PARTIAL, downloaded, parseResult.plugins.size, parseResult.failedLists, parseResult.invalidEntries)
+        )
     }
     
     /**
@@ -1236,7 +1266,7 @@ class PluginManager @Inject constructor(
     private suspend fun downloadDexExtensions(
         repoId: String,
         plugins: List<ExternalPluginEntry>
-    ) = withContext(Dispatchers.IO) {
+    ): Int = withContext(Dispatchers.IO) {
         val existingScrapers = dataStore.scrapers.first().toMutableList()
         val existingRepoScrapers = existingScrapers.filter { it.repositoryId == repoId }
         val repoDisabled = existingRepoScrapers.any { it.manifestEnabled } &&
@@ -1245,7 +1275,7 @@ class PluginManager @Inject constructor(
         val newScrapers = java.util.Collections.synchronizedList(mutableListOf<ScraperInfo>())
 
         // Download all extensions in parallel with limited concurrency
-        val jobs = plugins.map { plugin ->
+        val jobs = plugins.distinctBy { it.internalName }.map { plugin ->
             async {
                 downloadSemaphore.withPermit {
                     try {
@@ -1283,6 +1313,8 @@ class PluginManager @Inject constructor(
 
                         newScrapers.add(scraper)
                         Log.d(TAG, "Downloaded DEX extension: ${plugin.name} (${file.length()} bytes)")
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
                     } catch (e: Exception) {
                         Log.e(TAG, "Error downloading extension ${plugin.name}: ${e.message}", e)
                     }
@@ -1299,6 +1331,7 @@ class PluginManager @Inject constructor(
         dataStore.saveScrapers(existingScrapers)
 
         Log.d(TAG, "Downloaded ${newScrapers.size}/${plugins.size} extensions for repo $repoId")
+        newScrapers.size
     }
 
     companion object {

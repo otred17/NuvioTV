@@ -151,7 +151,7 @@ private fun ContentDiscoveryHub(
                 ) {
                     SettingsActionRow(
                         title = if (translateEnabled) "الترجمة التلقائية للعربية: مفعّلة" else "الترجمة التلقائية للعربية: متوقفة",
-                        subtitle = if (translateEnabled) "اضغط لإيقاف ترجمة النصوص الإنجليزية تلقائياً" else "اضغط لتشغيل ترجمة النصوص الإنجليزية تلقائياً",
+                        subtitle = if (translateEnabled) "إيقاف الترجمة التلقائية لبيانات المحتوى العامة" else "ترجمة بيانات المحتوى العامة عبر الإنترنت",
                         onClick = { com.nuvio.tv.core.translate.AutoTranslator.setEnabled(translateContext, !translateEnabled) },
                         leadingIcon = Icons.Default.Power
                     )

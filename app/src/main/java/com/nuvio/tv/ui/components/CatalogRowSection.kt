@@ -1,5 +1,7 @@
 package com.nuvio.tv.ui.components
 
+import com.nuvio.tv.core.translate.rememberTranslatedDescription
+
 import androidx.compose.ui.semantics.clearAndSetSemantics
 
 import com.nuvio.tv.ui.theme.NuvioTheme
@@ -296,7 +298,7 @@ fun CatalogRowSection(
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xs)) {
                 Text(
-                    text = catalogTitle.ifBlank { " " },
+                    text = rememberTranslatedDescription(catalogTitle.ifBlank { " " }),
                     style = MaterialTheme.typography.headlineMedium.copy(
                         textDirection = catalogTitle.contentTextDirection()
                     ),

@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.nuvio.tv.R
 import com.nuvio.tv.core.plugin.PluginManager
+import com.nuvio.tv.core.plugin.PluginRepositoryProblem
 import com.nuvio.tv.core.plugin.PluginSafety
 import com.nuvio.tv.core.profile.ProfileManager
 import com.nuvio.tv.core.qr.QrCodeGenerator
@@ -99,6 +100,18 @@ class PluginViewModel @Inject constructor(
         }
     }
 
+    private fun repositoryError(error: Throwable, fallback: Int): String {
+        val problem = error as? PluginRepositoryProblem ?: return context.getString(fallback, error.message.orEmpty())
+        return when (problem.kind) {
+            PluginRepositoryProblem.Kind.SHORT_CODE -> context.getString(R.string.filmr_repo_short_code_error)
+            PluginRepositoryProblem.Kind.UNRECOGNIZED -> context.getString(R.string.filmr_repo_format_error)
+            PluginRepositoryProblem.Kind.DOWNLOADS -> context.getString(R.string.filmr_repo_download_error)
+            PluginRepositoryProblem.Kind.PARTIAL -> context.getString(
+                R.string.filmr_repo_partial_error, problem.downloaded, problem.expected, problem.failedLists, problem.invalidEntries
+            )
+        }
+    }
+
     private fun addRepository(url: String) {
         if (url.isBlank()) {
             _uiState.update { it.copy(errorMessage = context.getString(R.string.plugin_error_invalid_url)) }
@@ -127,7 +140,7 @@ class PluginViewModel @Inject constructor(
                     _uiState.update {
                         it.copy(
                             isAddingRepo = false,
-                            errorMessage = context.getString(R.string.plugin_error_add_repo, e.message ?: "")
+                            errorMessage = repositoryError(e, R.string.plugin_error_add_repo)
                         )
                     }
                 }
@@ -167,7 +180,7 @@ class PluginViewModel @Inject constructor(
                     _uiState.update {
                         it.copy(
                             isLoading = false,
-                            errorMessage = context.getString(R.string.plugin_error_refresh, e.message ?: "")
+                            errorMessage = repositoryError(e, R.string.plugin_error_refresh)
                         )
                     }
                 }

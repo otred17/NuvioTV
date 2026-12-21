@@ -5,6 +5,8 @@
 
 package com.nuvio.tv.ui.components
 
+import com.nuvio.tv.core.translate.rememberTranslatedDescription
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.semantics.Role
@@ -87,15 +89,16 @@ fun SynopsisDescription(
     val interactionSource = remember { MutableInteractionSource() }
     val highlightInset = 12.dp
     val readMoreLabel = stringResource(R.string.hero_synopsis_read_more)
+    val translatedDescription = rememberTranslatedDescription(description)
     val textStyle = MaterialTheme.typography.bodyMedium.copy(
-        textDirection = description.contentTextDirection()
+        textDirection = translatedDescription.contentTextDirection()
     )
     val textMeasurer = rememberTextMeasurer()
     val density = LocalDensity.current
 
     BoxWithConstraints(modifier = modifier) {
         val maxTextWidth = constraints.maxWidth
-        val isTruncated = remember(description, maxLines, textStyle, maxTextWidth, density) {
+        val isTruncated = remember(translatedDescription, maxLines, textStyle, maxTextWidth, density) {
             val insetPx = with(density) { (highlightInset * 2).roundToPx() }
             val textConstraints = if (constraints.hasBoundedWidth) {
                 Constraints(maxWidth = (maxTextWidth - insetPx).coerceAtLeast(0))
@@ -103,7 +106,7 @@ fun SynopsisDescription(
                 Constraints()
             }
             textMeasurer.measure(
-                text = description,
+                text = translatedDescription,
                 style = textStyle,
                 overflow = TextOverflow.Ellipsis,
                 maxLines = maxLines,
@@ -162,7 +165,7 @@ fun SynopsisDescription(
             )
         ) {
             Text(
-                text = description,
+                text = translatedDescription,
                 style = textStyle,
                 color = NuvioTheme.colors.TextPrimary,
                 maxLines = maxLines,
@@ -190,6 +193,7 @@ fun SynopsisOverlay(
     description: String,
     onDismiss: () -> Unit
 ) {
+    val translatedDescription = rememberTranslatedDescription(description)
     val scrollState = rememberScrollState()
     val coroutineScope = rememberCoroutineScope()
     val contentFocusRequester = remember { FocusRequester() }
@@ -256,7 +260,7 @@ fun SynopsisOverlay(
                 verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
             ) {
                 Text(
-                    text = title,
+                    text = rememberTranslatedDescription(title),
                     style = MaterialTheme.typography.headlineSmall,
                     color = Color.White,
                     fontWeight = FontWeight.SemiBold
@@ -323,9 +327,9 @@ fun SynopsisOverlay(
                         .verticalScroll(scrollState)
                 ) {
                     Text(
-                        text = description,
+                        text = translatedDescription,
                         style = MaterialTheme.typography.bodyLarge.copy(
-                            textDirection = description.contentTextDirection()
+                            textDirection = translatedDescription.contentTextDirection()
                         ),
                         color = Color.White.copy(alpha = 0.92f),
                         modifier = Modifier

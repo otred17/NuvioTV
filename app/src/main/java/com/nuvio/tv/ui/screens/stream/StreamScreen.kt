@@ -2,6 +2,8 @@
 
 package com.nuvio.tv.ui.screens.stream
 
+import com.nuvio.tv.core.translate.rememberTranslatedDescription
+
 import com.nuvio.tv.ui.util.towardEnd
 import com.nuvio.tv.ui.util.isRtlLayout
 import android.content.Intent
@@ -742,7 +744,7 @@ private fun LeftContentSection(
                 )
             } else {
                 Text(
-                    text = title,
+                    text = rememberTranslatedDescription(title),
                     style = MaterialTheme.typography.displaySmall,
                     color = NuvioTheme.colors.TextPrimary,
                     maxLines = 3,

@@ -1,5 +1,7 @@
 package com.nuvio.tv.ui.screens.home
 
+import com.nuvio.tv.core.translate.rememberTranslatedDescription
+
 import com.nuvio.tv.ui.theme.NuvioMotion
 
 import com.nuvio.tv.ui.theme.NuvioTheme
@@ -756,7 +758,7 @@ private fun HeroTitleContent(
             )
         } else if (preview.title.isNotBlank()) {
             NuvioFastText(
-                text = preview.title,
+                text = rememberTranslatedDescription(preview.title),
                 style = scaledTitleStyle,
                 color = NuvioTheme.colors.TextPrimary,
                 maxLines = 2,

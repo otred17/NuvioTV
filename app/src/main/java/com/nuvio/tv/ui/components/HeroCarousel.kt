@@ -1,5 +1,7 @@
 package com.nuvio.tv.ui.components
 
+import com.nuvio.tv.core.translate.rememberTranslatedDescription
+
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
@@ -362,7 +364,7 @@ private fun HeroCarouselSlide(
                 )
             } else {
                 Text(
-                    text = item.name,
+                    text = rememberTranslatedDescription(item.name),
                     style = MaterialTheme.typography.headlineLarge,
                     color = NuvioTheme.colors.TextPrimary,
                     maxLines = 2,
@@ -439,10 +441,11 @@ private fun HeroCarouselSlide(
             }
 
             item.description?.takeIf { it.isNotBlank() }?.let { description ->
+                val translatedDescriptionText = rememberTranslatedDescription(description)
                 AutoScrollingText(
-                    text = description,
+                    text = translatedDescriptionText,
                     style = MaterialTheme.typography.bodyMedium.copy(
-                        textDirection = description.contentTextDirection()
+                        textDirection = translatedDescriptionText.contentTextDirection()
                     ),
                     color = NuvioTheme.colors.TextPrimary,
                     maxLines = 4,

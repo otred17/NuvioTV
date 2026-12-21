@@ -16,6 +16,7 @@ import com.nuvio.tv.core.plugin.TestDiagnostics
 import dalvik.system.DexClassLoader
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import com.nuvio.tv.core.network.IPv4FirstDns
 import okhttp3.OkHttpClient
@@ -177,6 +178,7 @@ class ExternalExtensionLoader @Inject constructor(
         .dns(IPv4FirstDns())
         .connectTimeout(60, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
+        .callTimeout(90, TimeUnit.SECONDS)
         .followRedirects(true)
         .build()
 
@@ -204,10 +206,9 @@ class ExternalExtensionLoader @Inject constructor(
      * Returns the local file path, or null on failure.
      */
     suspend fun downloadExtension(scraperId: String, downloadUrl: String): File? = withContext(Dispatchers.IO) {
-        com.nuvio.tv.core.runtime.PluginRuntimeHooks.ensureCloudstreamInitialized()
+        var partialFile: File? = null
         try {
             val targetFile = File(extensionsDir, "${safeFileName(scraperId)}.cs3")
-
             val request = Request.Builder()
                 .url(downloadUrl)
                 .header("User-Agent", "Nuvio/${BuildConfig.VERSION_NAME.ifBlank { "dev" }} NuvioTV/1.0")
@@ -216,50 +217,72 @@ class ExternalExtensionLoader @Inject constructor(
 
             httpClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
-                    Log.e(TAG, "Failed to download extension $scraperId: HTTP ${response.code}")
+                    Log.e(TAG, "Extension download failed: HTTP ${response.code}")
+                    return@withContext null
+                }
+                val body = response.body ?: return@withContext null
+                if (body.contentLength() > MAX_DEX_SIZE) return@withContext null
+                val temp = File.createTempFile("extension-", ".part", extensionsDir)
+                partialFile = temp
+                temp.outputStream().use { output ->
+                    // Android 14+ requires dynamic code files to be marked read-only
+                    // before their contents are written. The open descriptor stays writable.
+                    if (!temp.setReadOnly()) throw java.io.IOException("Cannot protect extension file")
+                    val input = body.byteStream()
+                    val buffer = ByteArray(8192)
+                    var total = 0L
+                    while (true) {
+                        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                        val count = input.read(buffer)
+                        if (count == -1) break
+                        total += count
+                        if (total > MAX_DEX_SIZE) throw java.io.IOException("Extension exceeds size limit")
+                        output.write(buffer, 0, count)
+                    }
+                }
+
+                if (!hasDexPayload(temp)) {
+                    Log.w(TAG, "Rejected invalid extension archive")
                     return@withContext null
                 }
 
-                val contentLength = response.header("Content-Length")?.toLongOrNull() ?: 0
-                if (contentLength > MAX_DEX_SIZE) {
-                    Log.w(TAG, "Extension $scraperId too large: $contentLength bytes")
-                    return@withContext null
-                }
-
-                val bytes = response.body?.bytes() ?: return@withContext null
-                if (bytes.size > MAX_DEX_SIZE) {
-                    Log.w(TAG, "Extension $scraperId too large: ${bytes.size} bytes")
-                    return@withContext null
-                }
-
-                val partialFile = File(extensionsDir, "${safeFileName(scraperId)}.cs3.part")
-                partialFile.writeBytes(bytes)
-
-                // Remove existing read-only file before writing (DEX files are set
-                // read-only for API 28+ compat, so overwriting would fail with EACCES)
-                if (targetFile.exists()) {
-                    targetFile.setWritable(true)
-                    targetFile.delete()
-                }
-                if (!partialFile.renameTo(targetFile)) {
-                    partialFile.delete()
-                    Log.e(TAG, "Failed to install extension $scraperId")
-                    return@withContext null
-                }
-
-                // Fix for Android API 28+: DEX files must be read-only
-                // Writing writable DEX files is blocked on newer Android versions
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                    targetFile.setReadOnly()
-                    Log.d(TAG, "Set DEX file read-only for API ${Build.VERSION.SDK_INT}")
-                }
-
-                Log.d(TAG, "Downloaded extension $scraperId: ${bytes.size} bytes -> ${targetFile.absolutePath}")
+                // Atomic replacement: keep the previously installed extension if
+                // networking, validation or installation fails.
+                android.system.Os.rename(temp.absolutePath, targetFile.absolutePath)
+                partialFile = null
                 targetFile
             }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
         } catch (e: Exception) {
-            Log.e(TAG, "Error downloading extension $scraperId: ${e.message}", e)
+            Log.e(TAG, "Extension download failed: ${e.javaClass.simpleName}")
             null
+        } finally {
+            partialFile?.delete()
+        }
+    }
+
+    private fun hasDexPayload(file: File): Boolean {
+        fun isDex(input: java.io.InputStream): Boolean {
+            val header = ByteArray(8)
+            return java.io.DataInputStream(input).readFully(header).let {
+                header[0] == 'd'.code.toByte() && header[1] == 'e'.code.toByte() &&
+                    header[2] == 'x'.code.toByte() && header[3] == 10.toByte() &&
+                    header[4].toInt() in 48..57 &&
+                    header[5].toInt() in 48..57 &&
+                    header[6].toInt() in 48..57 && header[7] == 0.toByte()
+            }
+        }
+        return try {
+            ZipFile(file).use { zip ->
+                val dex = zip.getEntry("classes.dex") ?: return false
+                zip.getInputStream(dex).use { isDex(it) }
+            }
+        } catch (_: java.util.zip.ZipException) {
+            // Legacy standalone DEX payloads are also supported by the existing loader.
+            runCatching { file.inputStream().use { isDex(it) } }.getOrDefault(false)
+        } catch (_: java.io.IOException) {
+            false
         }
     }
 
@@ -661,7 +684,7 @@ class ExternalExtensionLoader @Inject constructor(
     }
 
     fun deleteExtension(scraperId: String) {
-        apiCache.keys.filter { it.startsWith(scraperId) }.forEach { apiCache.remove(it) }
+        apiCache.keys.filter { it == scraperId || it.startsWith("$scraperId:") }.forEach { apiCache.remove(it) }
         classLoaderCache.remove(scraperId)
         extractorPreloadedIds.remove(scraperId)
         File(extensionsDir, "${safeFileName(scraperId)}.cs3").delete()
@@ -669,7 +692,7 @@ class ExternalExtensionLoader @Inject constructor(
     }
 
     fun evictCache(scraperId: String) {
-        apiCache.keys.filter { it.startsWith(scraperId) }.forEach { apiCache.remove(it) }
+        apiCache.keys.filter { it == scraperId || it.startsWith("$scraperId:") }.forEach { apiCache.remove(it) }
         classLoaderCache.remove(scraperId)
         extractorPreloadedIds.remove(scraperId)
     }

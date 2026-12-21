@@ -5,6 +5,8 @@
 
 package com.nuvio.tv.ui.screens.player
 
+import com.nuvio.tv.core.translate.rememberTranslatedDescription
+
 import com.nuvio.tv.ui.util.isRtlLayout
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.annotation.RawRes
@@ -558,7 +560,7 @@ private fun PostPlayRecommendationSummary(
                     label = "postPlayRecommendationTitleSize"
                 ) { trailerPlaying ->
                     Text(
-                        text = displayedRecommendation.title,
+                        text = rememberTranslatedDescription(displayedRecommendation.title),
                         style = if (trailerPlaying) {
                             MaterialTheme.typography.headlineMedium
                         } else {

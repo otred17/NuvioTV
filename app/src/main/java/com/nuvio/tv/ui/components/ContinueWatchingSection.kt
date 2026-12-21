@@ -1,5 +1,7 @@
 package com.nuvio.tv.ui.components
 
+import com.nuvio.tv.core.translate.rememberTranslatedDescription
+
 import com.nuvio.tv.ui.screens.home.continueWatchingItemKey
 
 import android.view.KeyEvent as AndroidKeyEvent
@@ -922,10 +924,11 @@ fun ContinueWatchingCard(
                     verticalAlignment = Alignment.Top
                 ) {
                     Box(modifier = Modifier.weight(1f)) {
+                        val translatedTitleText = rememberTranslatedDescription(titleText)
                         Text(
-                            text = titleText,
+                            text = translatedTitleText,
                             modifier = Modifier.fillMaxWidth(),
-                            style = titleStyle.copy(textDirection = titleText.contentTextDirection()),
+                            style = titleStyle.copy(textDirection = translatedTitleText.contentTextDirection()),
                             color = NuvioTheme.colors.TextPrimary,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
@@ -1032,11 +1035,12 @@ private fun WideCardContent(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(modifier = Modifier.weight(1f)) {
+                        val translatedTitleText = rememberTranslatedDescription(titleText)
                         FocusMarqueeText(
-                            text = titleText,
+                            text = translatedTitleText,
                             focused = titleMarqueeActive,
                             modifier = Modifier.fillMaxWidth(),
-                            style = titleStyle.copy(textDirection = titleText.contentTextDirection()),
+                            style = titleStyle.copy(textDirection = translatedTitleText.contentTextDirection()),
                             color = NuvioTheme.colors.TextPrimary
                         )
                     }
@@ -1069,12 +1073,13 @@ private fun WideCardContent(
                     overflow = TextOverflow.Ellipsis
                 )
                 Box(modifier = Modifier.fillMaxWidth()) {
+                    val translatedEpisodeTitleText = rememberTranslatedDescription(episodeTitle.orEmpty())
                     FocusMarqueeText(
-                        text = episodeTitle.orEmpty(),
+                        text = translatedEpisodeTitleText,
                         focused = titleMarqueeActive,
                         modifier = Modifier.fillMaxWidth(),
                         style = MaterialTheme.typography.bodySmall.copy(
-                            textDirection = episodeTitle.orEmpty().contentTextDirection()
+                            textDirection = translatedEpisodeTitleText.contentTextDirection()
                         ),
                         color = NuvioTheme.extendedColors.textSecondary
                     )
@@ -1132,19 +1137,21 @@ private fun ContinueWatchingCardText(
         )
     }
 
+    val translatedTitleText = rememberTranslatedDescription(titleText)
     FocusMarqueeText(
-        text = titleText,
+        text = translatedTitleText,
         focused = titleMarqueeActive,
         modifier = Modifier.fillMaxWidth(),
-        style = titleStyle.copy(textDirection = titleText.contentTextDirection()),
+        style = titleStyle.copy(textDirection = translatedTitleText.contentTextDirection()),
         color = NuvioTheme.colors.TextPrimary
     )
 
     episodeTitle?.let { title ->
+        val translatedEpisodeTitleText = rememberTranslatedDescription(title)
         Text(
-            text = title,
+            text = translatedEpisodeTitleText,
             modifier = Modifier.fillMaxWidth(),
-            style = MaterialTheme.typography.bodySmall.copy(textDirection = title.contentTextDirection()),
+            style = MaterialTheme.typography.bodySmall.copy(textDirection = translatedEpisodeTitleText.contentTextDirection()),
             color = NuvioTheme.extendedColors.textSecondary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis

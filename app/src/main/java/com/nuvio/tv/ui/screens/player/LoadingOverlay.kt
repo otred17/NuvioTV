@@ -1,5 +1,7 @@
 package com.nuvio.tv.ui.screens.player
 
+import com.nuvio.tv.core.translate.rememberTranslatedDescription
+
 import com.nuvio.tv.ui.theme.NuvioMotion
 
 import com.nuvio.tv.ui.theme.NuvioTheme
@@ -202,7 +204,7 @@ fun LoadingOverlay(
                         }
                     } else if (!title.isNullOrBlank()) {
                         Text(
-                            text = title,
+                            text = rememberTranslatedDescription(title),
                             style = MaterialTheme.typography.headlineMedium,
                             color = Color.White,
                             textAlign = TextAlign.Center,

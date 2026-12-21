@@ -364,6 +364,29 @@ class PluginManagerRefreshTest {
         assertFalse(savedSlot.captured.any { it.enabled })
     }
 
+    @Test
+    fun `failed external refresh preserves installed scraper and reports failure`() = runBlocking {
+        val repo = PluginRepository(
+            id = "repo-dex-existing", name = "Demo", url = "https://example.org/repo.json",
+            scraperCount = 1, type = RepositoryType.EXTERNAL_DEX
+        )
+        val installed = scraper(repositoryId = repo.id, idSuffix = "Sample", enabled = true, type = RepositoryType.EXTERNAL_DEX)
+        val dataStore = mockk<PluginDataStore>(relaxed = true)
+        every { dataStore.repositories } returns flowOf(listOf(repo))
+        every { dataStore.scrapers } returns flowOf(listOf(installed))
+        val parser = mockk<ExternalRepoParser>()
+        coEvery { parser.tryParse(repo.url) } returns ExternalRepoParseResult(
+            "Demo", null, listOf(ExternalPluginEntry("Sample", "Sample", url = "https://example.org/demo.cs3"))
+        )
+        val loader = mockk<ExternalExtensionLoader>(relaxed = true)
+        coEvery { loader.downloadExtension(any(), any()) } returns null
+        val result = newManager(dataStore, parser, loader).refreshRepository(repo.id)
+        assertTrue(result.isFailure)
+        coVerify(exactly = 0) { dataStore.updateRepository(any()) }
+        coVerify { dataStore.saveScrapers(listOf(installed)) }
+        coVerify(exactly = 0) { loader.evictCache(any()) }
+    }
+
     private fun newManager(
         dataStore: PluginDataStore,
         externalRepoParser: ExternalRepoParser = mockk(relaxed = true),

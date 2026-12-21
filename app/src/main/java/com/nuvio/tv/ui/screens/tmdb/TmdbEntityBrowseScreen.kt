@@ -1,5 +1,7 @@
 package com.nuvio.tv.ui.screens.tmdb
 
+import com.nuvio.tv.core.translate.rememberTranslatedDescription
+
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 import androidx.activity.compose.BackHandler
@@ -378,7 +380,7 @@ private fun TmdbEntityHero(
             )
             Spacer(modifier = Modifier.height(10.dp))
             Text(
-                text = data.header.name,
+                text = rememberTranslatedDescription(data.header.name),
                 style = MaterialTheme.typography.headlineLarge.copy(
                     fontSize = 56.sp,
                     lineHeight = 60.sp,

@@ -1,5 +1,7 @@
 package com.nuvio.tv.ui.screens.addon
 
+import com.nuvio.tv.core.translate.rememberTranslatedDescription
+
 import com.nuvio.tv.ui.theme.NuvioPrimitives
 import com.nuvio.tv.ui.theme.NuvioTheme
 
@@ -1583,7 +1585,7 @@ private fun AddonCardContent(
         if (!addon.description.isNullOrBlank()) {
             Spacer(modifier = Modifier.height(NuvioTheme.spacing.sm))
             Text(
-                text = addon.description ?: "",
+                text = rememberTranslatedDescription(addon.description ?: ""),
                 modifier = Modifier.align((addon.description ?: "").contentTextDirection().toAbsoluteAlignment()),
                 style = MaterialTheme.typography.bodyMedium.copy(
                     textDirection = (addon.description ?: "").contentTextDirection()

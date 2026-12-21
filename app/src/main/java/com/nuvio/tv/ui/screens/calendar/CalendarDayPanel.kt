@@ -1,5 +1,7 @@
 package com.nuvio.tv.ui.screens.calendar
 
+import com.nuvio.tv.core.translate.rememberTranslatedDescription
+
 import android.text.format.DateFormat
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.compose.foundation.background
@@ -269,10 +271,11 @@ private fun CalendarEpisodeRow(
                 }
             }
             Column(modifier = Modifier.weight(1f)) {
+                val translatedNameText = rememberTranslatedDescription(info.name)
                 Text(
-                    text = info.name,
+                    text = translatedNameText,
                     modifier = Modifier.align(info.name.contentTextDirection().toAbsoluteAlignment()),
-                    style = MaterialTheme.typography.titleSmall.copy(textDirection = info.name.contentTextDirection()),
+                    style = MaterialTheme.typography.titleSmall.copy(textDirection = translatedNameText.contentTextDirection()),
                     fontWeight = FontWeight.SemiBold,
                     color = NuvioTheme.colors.TextPrimary,
                     maxLines = 1,

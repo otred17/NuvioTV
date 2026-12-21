@@ -537,7 +537,7 @@
     <string name="advanced_section_cache">ذاكرة التخزين المؤقت</string>
     <string name="advanced_section_startup">بدء التشغيل والخروج</string>
     <string name="advanced_section_network_tests">اختبارات الشبكة</string>
-    <string name="advanced_section_dv_diagnostics" translatable="false">DV Diagnostics</string>
+    <string name="advanced_section_dv_diagnostics">تشخيص Dolby Vision</string>
     <string name="advanced_fast_horizontal_navigation">التنقل الأفقي السريع</string>
     <string name="advanced_fast_horizontal_navigation_subtitle">زيادة سرعة تكرار أزرار الاتجاهات (D-pad) في الصفوف مع إبقاء تقييد التكرار مفعّلًا.</string>
     <string name="advanced_nuvio_focus_scroll">تمرير التركيز في Nuvio</string>
@@ -787,20 +787,20 @@
     <string name="audio_zero_dovi_l5_sub">يصفّر إزاحات منطقة العرض النشطة في Dolby Vision L5 أثناء التشغيل. يصلح الأشرطة الداكنة أو شبه الشفافة على حواف الأشرطة السوداء في الملفات ذات بيانات L5 المعطوبة.</string>
     <string name="audio_dv7_preserve_mapping_title">الحفاظ على تعيين DV (DV7 إلى DV8.1)</string>
     <string name="audio_dv7_preserve_mapping_sub">يحافظ على تعيين الدرجات اللونية الأصلي كما قصده المنشئ، على حساب معالجة أكبر قليلًا لكل إطار.</string>
-    <string name="dv7_libdovi_mode_caption" translatable="false">Conversion mode (auto-selected, do not change unless instructed). Pick one to force it; None uses auto. Active only when DV7 Handling is Convert to DV8.1.</string>
-    <string name="dv7_libdovi_mode_row_title" translatable="false">Conversion mode</string>
-    <string name="dv7_libdovi_mode_none_title" translatable="false">None</string>
-    <string name="dv7_libdovi_mode_none_sub" translatable="false">No override. Uses the automatically selected conversion mode.</string>
-    <string name="dv7_libdovi_mode_0_title" translatable="false">Mode 0 — Copy (no convert)</string>
-    <string name="dv7_libdovi_mode_0_sub" translatable="false">Parse the RPU and write it back untouched. No profile conversion.</string>
-    <string name="dv7_libdovi_mode_1_title" translatable="false">Mode 1 — MEL</string>
-    <string name="dv7_libdovi_mode_1_sub" translatable="false">Convert the RPU to be MEL (Minimum Enhancement Layer) compatible.</string>
-    <string name="dv7_libdovi_mode_2_title" translatable="false">Mode 2 — 8.1 (no-op mapping)</string>
-    <string name="dv7_libdovi_mode_2_sub" translatable="false">Convert to profile 8.1 with luma and chroma mapping set to no-op. The standard conversion.</string>
-    <string name="dv7_libdovi_mode_3_title" translatable="false">Mode 3 — Profile 5 to 8.1</string>
-    <string name="dv7_libdovi_mode_3_sub" translatable="false">Convert Profile 5 (DV5) streams to Profile 8.1. Same conversion the Convert DV5 to DV8.1 toggle uses.</string>
-    <string name="dv7_libdovi_mode_4_title" translatable="false">Mode 4 — 8.4 (static)</string>
-    <string name="dv7_libdovi_mode_4_sub" translatable="false">Convert to static profile 8.4.</string>
+    <string name="dv7_libdovi_mode_caption">وضع التحويل (يُختار تلقائيًا، لا تغيّره إلا عند الحاجة). اختر وضعًا لفرض استخدامه؛ خيار بلا تجاوز يستخدم الوضع التلقائي. يعمل فقط عندما تكون معالجة DV7 مضبوطة على التحويل إلى DV8.1.</string>
+    <string name="dv7_libdovi_mode_row_title">وضع التحويل</string>
+    <string name="dv7_libdovi_mode_none_title">بلا تجاوز</string>
+    <string name="dv7_libdovi_mode_none_sub">يستخدم وضع التحويل المختار تلقائيًا.</string>
+    <string name="dv7_libdovi_mode_0_title">الوضع 0 — نسخ دون تحويل</string>
+    <string name="dv7_libdovi_mode_0_sub">تحليل RPU وإعادة كتابته دون تغيير. لا تحويل للملف التعريفي.</string>
+    <string name="dv7_libdovi_mode_1_title">الوضع 1 — MEL</string>
+    <string name="dv7_libdovi_mode_1_sub">تحويل RPU ليصبح متوافقًا مع طبقة التحسين الدنيا (MEL).</string>
+    <string name="dv7_libdovi_mode_2_title">الوضع 2 — 8.1 (دون إعادة تعيين)</string>
+    <string name="dv7_libdovi_mode_2_sub">التحويل إلى الملف التعريفي 8.1 مع تعطيل إعادة تعيين الإضاءة والألوان. التحويل القياسي.</string>
+    <string name="dv7_libdovi_mode_3_title">الوضع 3 — من الملف التعريفي 5 إلى 8.1</string>
+    <string name="dv7_libdovi_mode_3_sub">تحويل تدفقات الملف التعريفي 5 إلى 8.1. نفس التحويل المستخدم في خيار تحويل DV5 إلى DV8.1.</string>
+    <string name="dv7_libdovi_mode_4_title">الوضع 4 — 8.4 (ثابت)</string>
+    <string name="dv7_libdovi_mode_4_sub">التحويل إلى الملف التعريفي الثابت 8.4.</string>
     <string name="audio_mpv_hi10p_gnext_sw_title">بديل G-NEXT البرمجي لـ Hi10P (MPV فقط)</string>
     <string name="audio_mpv_hi10p_gnext_sw_subtitle">استخدام فك ترميز G-NEXT البرمجي عندما تشير تفاصيل المصدر إلى H.264 Hi10P. معطّل افتراضيًا؛ فعّله فقط إذا تجمّد تشغيل Hi10P أو فشل.</string>
     <string name="audio_mpv_hwdec_title">فك الترميز العتادي (MPV فقط)</string>
@@ -855,8 +855,8 @@
     <string name="sub_preview_text">كل قصة تبدأ بفضول صغير.</string>
     <string name="sub_font">الخط</string>
     <string name="sub_font_default">الافتراضي</string>
-    <string name="sub_font_serif">Serif</string>
-    <string name="sub_font_mono">Monospace</string>
+    <string name="sub_font_serif">خط ذو زوائد</string>
+    <string name="sub_font_mono">خط ثابت العرض</string>
     <string name="sub_font_import">استيراد من الهاتف</string>
     <string name="sub_font_import_desc">أضف خطًا بصيغة .ttf أو .otf حتى 10 م.ب. الخطوط المستوردة تبقى على هذا التلفاز.</string>
     <string name="sub_font_import_qr">امسح بهاتفك لإضافة خط بصيغة .ttf أو .otf</string>
@@ -900,7 +900,7 @@
     <string name="cache_duration_hour_other">%1$d ساعات</string>
     <string name="cache_duration_day_one">%1$d يوم</string>
     <string name="cache_duration_day_other">%1$d أيام</string>
-    <string name="cache_duration_days_hours">%1$dd %2$dh</string>
+    <string name="cache_duration_days_hours">%1$d يوم %2$d ساعة</string>
     <string name="autoplay_mode_manual">يدوي (اختيار المصدر)</string>
     <string name="autoplay_mode_first">تشغيل أول مصدر تلقائيًا</string>
     <string name="autoplay_mode_regex">تشغيل تلقائي عند مطابقة Regex</string>
@@ -1725,9 +1725,9 @@
     <string name="settings_p2p_cache_memory_only">الذاكرة فقط</string>
     <string name="settings_p2p_cache_memory_only_description">تبقى بيانات التورنت في الذاكرة ولا تُكتب على التخزين أبدًا. والرجوع للخلف يعيد تنزيلها.</string>
     <string name="settings_p2p_cache_none">لا توجد ذاكرة مؤقتة دائمة</string>
-    <string name="settings_p2p_cache_2_gb">2 GB</string>
-    <string name="settings_p2p_cache_5_gb">5 GB</string>
-    <string name="settings_p2p_cache_10_gb">10 GB</string>
+    <string name="settings_p2p_cache_2_gb">2 جيجابايت</string>
+    <string name="settings_p2p_cache_5_gb">5 جيجابايت</string>
+    <string name="settings_p2p_cache_10_gb">10 جيجابايت</string>
     <string name="settings_p2p_clear_cache_title">مسح ذاكرة التورنت المؤقتة</string>
     <string name="settings_p2p_clear_cache_usage">يُستخدم حاليًا %1$s</string>
     <string name="settings_p2p_clear_cache_usage_pending">يُقاس الاستخدام بعد بدء P2P؛ اضغط لمسح بيانات التورنت المخزنة مؤقتًا</string>
@@ -1818,7 +1818,7 @@
     <string name="stream_info_frame_rate">معدل الإطارات</string>
     <string name="stream_info_bitrate">معدل البت</string>
     <string name="stream_info_bitrate_file">معدل البت (الملف)</string>
-    <string name="stream_info_hud">HUD</string>
+    <string name="stream_info_hud">عرض معلومات التشغيل</string>
     <string name="stream_info_channels">القنوات</string>
     <string name="stream_info_sample_rate">معدل أخذ العينات</string>
     <string name="stream_info_language">اللغة</string>
@@ -3691,4 +3691,8 @@
     <string name="web_stream_badge_imported">استُورد رابط الشارة.</string>
     <string name="web_stream_badge_importing">جارٍ الاستيراد\u2026</string>
     <string name="web_stream_badge_load_error">تعذر تحميل إعدادات شارات البث</string>
+    <string name="filmr_repo_short_code_error">تعذّر فتح الرمز المختصر للمستودع. تحقق من الرمز والاتصال.</string>
+    <string name="filmr_repo_format_error">تعذّرت قراءة المستودع. تحقق من رابط JSON والاتصال.</string>
+    <string name="filmr_repo_download_error">تعذّر تنزيل أو التحقق من جميع الإضافات. لم تُحذف الملفات السابقة الصالحة.</string>
+    <string name="filmr_repo_partial_error">تم تنزيل %1$d من %2$d إضافات. قوائم تعذّر فتحها: %3$d. عناصر غير صالحة: %4$d. حدّث المستودع لإعادة المحاولة.</string>
 </resources>

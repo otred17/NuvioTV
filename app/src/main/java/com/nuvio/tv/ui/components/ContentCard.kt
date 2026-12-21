@@ -1,5 +1,7 @@
 package com.nuvio.tv.ui.components
 
+import com.nuvio.tv.core.translate.rememberTranslatedDescription
+
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
@@ -546,7 +548,7 @@ fun ContentCard(
                             )
                         } else {
                             FocusMarqueeText(
-                                text = item.name,
+                                text = rememberTranslatedDescription(item.name),
                                 focused = isFocused,
                                 style = MaterialTheme.typography.titleMedium,
                                 color = Color.White,
@@ -611,7 +613,7 @@ fun ContentCard(
                             }
                     )
                     Text(
-                        text = item.name,
+                        text = rememberTranslatedDescription(item.name),
                         style = MaterialTheme.typography.titleMedium,
                         color = Color.White,
                         maxLines = 2,
@@ -723,10 +725,11 @@ fun ContentCard(
                     }
                     item.description?.takeIf { it.isNotBlank() }?.let { description ->
                         Spacer(modifier = Modifier.height(NuvioTheme.spacing.xs))
+                        val translatedDescriptionText = rememberTranslatedDescription(description)
                         AutoScrollingText(
-                            text = description,
+                            text = translatedDescriptionText,
                             style = MaterialTheme.typography.bodySmall.copy(
-                                textDirection = description.contentTextDirection()
+                                textDirection = translatedDescriptionText.contentTextDirection()
                             ),
                             color = NuvioTheme.colors.TextPrimary,
                             maxLines = 2,
@@ -762,7 +765,7 @@ private fun ContentCardCollapsedLabels(
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
         FocusMarqueeText(
-            text = name,
+            text = rememberTranslatedDescription(name),
             focused = focused,
             style = MaterialTheme.typography.titleMedium,
             color = NuvioTheme.colors.TextPrimary,

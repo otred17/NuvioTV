@@ -1,5 +1,7 @@
 package com.nuvio.tv.ui.components
 
+import com.nuvio.tv.core.translate.rememberTranslatedDescription
+
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 import android.view.KeyEvent as AndroidKeyEvent
@@ -296,7 +298,7 @@ fun GridContentCard(
                             }
                     )
                     Text(
-                        text = item.name,
+                        text = rememberTranslatedDescription(item.name),
                         style = MaterialTheme.typography.titleMedium,
                         color = Color.White,
                         maxLines = 2,
@@ -360,7 +362,7 @@ fun GridContentCard(
 
         if (showLabel && (!showLogo || item.logo.isNullOrBlank())) {
             FocusMarqueeText(
-                text = item.name,
+                text = rememberTranslatedDescription(item.name),
                 focused = isFocused,
                 style = MaterialTheme.typography.titleMedium,
                 color = NuvioTheme.colors.TextPrimary,
