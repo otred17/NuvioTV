@@ -1,8 +1,8 @@
 @file:OptIn(androidx.tv.material3.ExperimentalTvMaterial3Api::class)
 
-import com.nuvio.tv.core.translate.rememberTranslatedDescription
-
 package com.nuvio.tv.ui.screens.player
+
+import com.nuvio.tv.core.translate.rememberTranslatedDescription
 
 import com.nuvio.tv.ui.util.towardEnd
 import com.nuvio.tv.ui.util.isRtlLayout

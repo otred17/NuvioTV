@@ -1,11 +1,11 @@
 @file:OptIn(
-
-import com.nuvio.tv.core.translate.rememberTranslatedDescription
     androidx.tv.material3.ExperimentalTvMaterial3Api::class,
     androidx.compose.ui.ExperimentalComposeUiApi::class
 )
 
 package com.nuvio.tv.ui.screens.player
+
+import com.nuvio.tv.core.translate.rememberTranslatedDescription
 
 import com.nuvio.tv.ui.util.isRtlLayout
 import androidx.compose.ui.semantics.Role

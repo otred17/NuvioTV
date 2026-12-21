@@ -1,8 +1,8 @@
 @file:OptIn(ExperimentalTvMaterial3Api::class)
 
-import com.nuvio.tv.core.translate.rememberTranslatedCatalogTitle
-
 package com.nuvio.tv.ui.screens.addon
+
+import com.nuvio.tv.core.translate.rememberTranslatedCatalogTitle
 
 import com.nuvio.tv.ui.theme.NuvioMotion
 import com.nuvio.tv.ui.theme.NuvioTheme

@@ -1,8 +1,8 @@
 @file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 
-import com.nuvio.tv.core.translate.rememberTranslatedDescription
-
 package com.nuvio.tv.ui.screens.player
+
+import com.nuvio.tv.core.translate.rememberTranslatedDescription
 
 import com.nuvio.tv.ui.util.isRtlLayout
 import com.nuvio.tv.ui.theme.NuvioTheme
