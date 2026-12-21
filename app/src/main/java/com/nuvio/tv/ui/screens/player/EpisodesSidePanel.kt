@@ -1,4 +1,6 @@
 @file:OptIn(
+
+import com.nuvio.tv.core.translate.rememberTranslatedDescription
     androidx.tv.material3.ExperimentalTvMaterial3Api::class,
     androidx.compose.ui.ExperimentalComposeUiApi::class
 )
@@ -795,7 +797,7 @@ private fun EpisodeItem(
     var isFocused by remember { mutableStateOf(false) }
     val isRtl = isRtlLayout()
     val context = LocalContext.current
-    val episodeTitle = episode.title.localizeEpisodeTitle(context).ifBlank { context.getString(R.string.episodes_episode) }
+    val episodeTitle = rememberTranslatedDescription(episode.title.localizeEpisodeTitle(context).ifBlank { context.getString(R.string.episodes_episode) })
     val formattedDate = remember(episode.released) {
         episode.released?.let { formatReleaseDate(it) }?.takeIf { it.isNotBlank() }
     }

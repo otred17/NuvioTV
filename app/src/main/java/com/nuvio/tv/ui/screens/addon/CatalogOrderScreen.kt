@@ -1,5 +1,7 @@
 @file:OptIn(ExperimentalTvMaterial3Api::class)
 
+import com.nuvio.tv.core.translate.rememberTranslatedCatalogTitle
+
 package com.nuvio.tv.ui.screens.addon
 
 import com.nuvio.tv.ui.theme.NuvioMotion
@@ -357,7 +359,7 @@ private fun CatalogOrderCard(
             ) {
                 Column {
                     Text(
-                        text = "${item.catalogName} - ${item.typeLabel.toDisplayTypeLabel()}",
+                        text = rememberTranslatedCatalogTitle("${item.catalogName} - ${item.typeLabel.toDisplayTypeLabel()}"),
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                         color = if (item.isDisabled) NuvioTheme.colors.TextSecondary else NuvioTheme.colors.TextPrimary
                     )

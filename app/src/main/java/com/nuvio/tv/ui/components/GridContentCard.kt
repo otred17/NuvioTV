@@ -204,13 +204,19 @@ fun GridContentCard(
                 val bgPainter = remember(bgCardColor) { androidx.compose.ui.graphics.painter.ColorPainter(bgCardColor) }
                 val alwaysBackdropWithLogo = LocalAlwaysBackdropWithLogo.current
                 val effectiveLandscapePoster = if (globalLandscape && alwaysBackdropWithLogo) null else item.landscapePoster
-                val effectiveImageUrl = if (globalLandscape) {
+                val originalImageUrl = if (globalLandscape) {
                     effectiveLandscapePoster ?: item.background ?: item.poster
                 } else {
                     item.poster
                 }
+                val effectiveImageUrl = rememberArabicPosterUrl(
+                    contentId = item.id, contentType = item.apiType, original = originalImageUrl,
+                    imdbId = item.imdbId,
+                    eligible = !globalLandscape && item.posterShape == com.nuvio.tv.domain.model.PosterShape.POSTER &&
+                        (item.rawPosterUrl.isNullOrBlank() || item.rawPosterUrl == item.poster)
+                )
                 val revalidationKey = com.nuvio.tv.core.image.rememberImageRevalidationKey(effectiveImageUrl)
-                val imageModel = remember(effectiveImageUrl, requestWidthPx, requestHeightPx, revalidationKey) {
+                val imageModel = remember(effectiveImageUrl, originalImageUrl, requestWidthPx, requestHeightPx, revalidationKey) {
                     val builder = ImageRequest.Builder(context)
                         .data(effectiveImageUrl)
                         .crossfade(imageCrossfade)
@@ -219,7 +225,7 @@ fun GridContentCard(
                     if (revalidationKey > 0) {
                         builder.placeholderMemoryCacheKey("${effectiveImageUrl}_${requestWidthPx}x${requestHeightPx}_v${revalidationKey - 1}")
                     }
-                    val fallbackUrl = item.rawPosterUrl
+                    val fallbackUrl = if (effectiveImageUrl != originalImageUrl) originalImageUrl else item.rawPosterUrl
                     if (!fallbackUrl.isNullOrBlank() && fallbackUrl != effectiveImageUrl) {
                         builder.memoryCacheKeyExtras(
                             mapOf(com.nuvio.tv.core.image.CustomPosterFallbackInterceptor.FALLBACK_URL_KEY to fallbackUrl)

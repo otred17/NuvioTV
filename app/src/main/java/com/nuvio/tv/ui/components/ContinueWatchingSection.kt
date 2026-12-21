@@ -561,12 +561,23 @@ fun ContinueWatchingCard(
     val hideAiredBadge = !showAiredBadge && nextUp != null && nextUp.hasAired &&
         !nextUp.isReleaseAlert && !nextUp.isPremiere
     val progressFraction = remember(progress) { progress?.progressPercentage ?: 0f }
-    val imageModel = remember(item, effectiveEpisodeThumbnails, usePosterArtwork) {
+    val originalImageModel = remember(item, effectiveEpisodeThumbnails, usePosterArtwork) {
         continueWatchingImageModel(item, effectiveEpisodeThumbnails, usePosterArtwork)
     }
+    val imageModel = rememberArabicPosterUrl(
+        contentId = progress?.contentId ?: nextUp?.contentId.orEmpty(),
+        contentType = progress?.contentType ?: nextUp?.contentType.orEmpty(),
+        original = originalImageModel,
+        eligible = usePosterArtwork && (!effectiveEpisodeThumbnails ||
+            originalImageModel == (nextUp?.poster ?: progress?.poster)?.trim()) && when (item) {
+            is ContinueWatchingItem.InProgress -> item.originalPoster.isNullOrBlank() || item.originalPoster == progress?.poster
+            is ContinueWatchingItem.NextUp -> item.originalPoster.isNullOrBlank() || item.originalPoster == nextUp?.poster
+        }
+    )
     // A poster card keeps poster art first when falling back, so a load failure does not drop it to a cropped backdrop.
-    val fallbackImageModel = remember(nextUp, progress, item, usePosterArtwork) {
+    val fallbackImageModel = remember(nextUp, progress, item, usePosterArtwork, imageModel, originalImageModel) {
         when {
+            imageModel != originalImageModel -> originalImageModel
             usePosterArtwork && nextUp != null -> firstNonBlank(nextUp.poster, nextUp.backdrop)
             usePosterArtwork -> firstNonBlank(progress?.poster, progress?.backdrop)
             nextUp != null -> firstNonBlank(nextUp.backdrop, nextUp.poster)

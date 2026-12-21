@@ -7,7 +7,6 @@ import com.nuvio.tv.domain.model.CardDepthSurface
 import com.nuvio.tv.ui.components.LocalCardDepthStyle
 import com.nuvio.tv.ui.components.nuvioCardDepth
 import com.nuvio.tv.ui.util.contentTextDirection
-import com.nuvio.tv.ui.util.toAbsoluteAlignment
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -39,6 +38,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -54,7 +54,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.shape.CircleShape
@@ -548,14 +548,19 @@ private fun CastMemberItem(
 
         Column(
             modifier = Modifier
-                .fillMaxWidth()
+                // Keep both labels in the portrait's own bounds, including in RTL.
+                .width(cardSize)
+                .align(Alignment.Start)
                 .height(labelAreaHeight)
+                .clipToBounds(),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
             val translatedNameText = rememberTranslatedDescription(member.name)
             Text(
                 text = translatedNameText,
-                modifier = Modifier.align(member.name.contentTextDirection().toAbsoluteAlignment()),
+                modifier = Modifier.fillMaxWidth(),
                 style = nameStyle.copy(textDirection = translatedNameText.contentTextDirection()),
+                textAlign = TextAlign.Center,
                 color = NuvioTheme.colors.TextSecondary,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
@@ -567,12 +572,16 @@ private fun CastMemberItem(
                     character.equals("Creator", ignoreCase = true) -> stringResource(R.string.cast_role_creator)
                     character.equals("Director", ignoreCase = true) -> stringResource(R.string.cast_role_director)
                     character.equals("Writer", ignoreCase = true) -> stringResource(R.string.cast_role_writer)
-                    else -> character
+                    character.equals("Self", ignoreCase = true) ||
+                        character.equals("Himself", ignoreCase = true) ||
+                        character.equals("Herself", ignoreCase = true) -> stringResource(R.string.cast_role_self)
+                    else -> rememberTranslatedDescription(character)
                 }
                 Spacer(modifier = Modifier.height(NuvioTheme.spacing.xs))
                 Text(
                     text = displayCharacter,
-                    modifier = Modifier.align(displayCharacter.contentTextDirection().toAbsoluteAlignment()),
+                    modifier = Modifier.fillMaxWidth(),
+                    textAlign = TextAlign.Center,
                     style = characterStyle.copy(
                         textDirection = displayCharacter.contentTextDirection()
                     ),

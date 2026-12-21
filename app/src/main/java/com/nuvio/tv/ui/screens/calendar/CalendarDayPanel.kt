@@ -274,16 +274,17 @@ private fun CalendarEpisodeRow(
                 val translatedNameText = rememberTranslatedDescription(info.name)
                 Text(
                     text = translatedNameText,
-                    modifier = Modifier.align(info.name.contentTextDirection().toAbsoluteAlignment()),
+                    modifier = Modifier.align(translatedNameText.contentTextDirection().toAbsoluteAlignment()),
                     style = MaterialTheme.typography.titleSmall.copy(textDirection = translatedNameText.contentTextDirection()),
                     fontWeight = FontWeight.SemiBold,
                     color = NuvioTheme.colors.TextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                val episodeTitleDirection = (info.episodeTitle?.takeIf { it.isNotBlank() } ?: info.name).contentTextDirection()
+                val localizedEpisodeLine = episodeLine(info)
+                val episodeTitleDirection = localizedEpisodeLine.contentTextDirection()
                 Text(
-                    text = episodeLine(info),
+                    text = localizedEpisodeLine,
                     modifier = Modifier.align(episodeTitleDirection.toAbsoluteAlignment()),
                     style = MaterialTheme.typography.labelMedium.copy(textDirection = episodeTitleDirection),
                     color = NuvioTheme.colors.TextSecondary,
@@ -338,7 +339,7 @@ private fun StatusChip(info: NextUpInfo) {
 @Composable
 private fun episodeLine(info: NextUpInfo): String {
     val code = stringResource(R.string.season_episode_format, info.season, info.episode)
-    val title = info.episodeTitle?.takeIf { it.isNotBlank() }
+    val title = info.episodeTitle?.takeIf { it.isNotBlank() }?.let { rememberTranslatedDescription(it) }
     return if (title == null) code else "$code · $title"
 }
 

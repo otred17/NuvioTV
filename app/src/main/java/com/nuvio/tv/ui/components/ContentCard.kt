@@ -269,7 +269,7 @@ fun ContentCard(
             !alwaysBackdropWithLogo &&
             !item.landscapePoster.isNullOrBlank()
 
-        val imageUrl = if (globalLandscape) {
+        val originalImageUrl = if (globalLandscape) {
             effectiveLandscapePoster ?: item.background ?: item.poster
         } else if (useLandscapeAsExpanded) {
             item.landscapePoster
@@ -278,8 +278,15 @@ fun ContentCard(
         } else {
             item.poster
         }
+        val imageUrl = rememberArabicPosterUrl(
+            contentId = item.id, contentType = item.apiType, original = originalImageUrl,
+            imdbId = item.imdbId,
+            eligible = !globalLandscape && !isBackdropExpanded && !isPlaceholderItem &&
+                item.posterShape == com.nuvio.tv.domain.model.PosterShape.POSTER &&
+                (item.rawPosterUrl.isNullOrBlank() || item.rawPosterUrl == item.poster)
+        )
         val revalidationKey = com.nuvio.tv.core.image.rememberImageRevalidationKey(imageUrl)
-        val imageModel = remember(imageUrl, requestWidthPx, requestHeightPx, revalidationKey) {
+        val imageModel = remember(imageUrl, originalImageUrl, requestWidthPx, requestHeightPx, revalidationKey) {
             val builder = ImageRequest.Builder(context)
                 .data(imageUrl)
                 .crossfade(true)
@@ -288,7 +295,7 @@ fun ContentCard(
             if (revalidationKey > 0) {
                 builder.placeholderMemoryCacheKey("${imageUrl}_${requestWidthPx}x${requestHeightPx}_v${revalidationKey - 1}")
             }
-            val fallbackUrl = item.rawPosterUrl
+            val fallbackUrl = if (imageUrl != originalImageUrl) originalImageUrl else item.rawPosterUrl
             if (!fallbackUrl.isNullOrBlank() && fallbackUrl != imageUrl) {
                 builder.memoryCacheKeyExtras(
                     mapOf(com.nuvio.tv.core.image.CustomPosterFallbackInterceptor.FALLBACK_URL_KEY to fallbackUrl)

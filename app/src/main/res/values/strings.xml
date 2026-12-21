@@ -247,6 +247,7 @@
     <string name="cast_role_creator">Creator</string>
     <string name="cast_role_director">Director</string>
     <string name="cast_role_writer">Writer</string>
+    <string name="cast_role_self">Self</string>
     <string name="detail_tab_ratings">Ratings</string>
     <string name="detail_tab_more_like_this">More like this</string>
     <string name="detail_tab_trailer">Trailer</string>

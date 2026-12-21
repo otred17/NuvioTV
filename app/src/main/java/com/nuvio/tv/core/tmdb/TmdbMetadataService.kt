@@ -298,7 +298,12 @@ class TmdbMetadataService(
                             tmdbId = network.id
                         )
                     }
-                val poster = buildImageUrl(details?.posterPath, size = "w500")
+                val poster = buildImageUrl(
+                    if (normalizedLanguage.substringBefore("-") == "ar") {
+                        selectArabicPosterPath(images?.posters.orEmpty()) ?: details?.posterPath
+                    } else details?.posterPath,
+                    size = "w500"
+                )
                 val backdrop = buildImageUrl(details?.backdropPath, size = "w1280")
 
                 val collectionId = details?.belongsToCollection?.id

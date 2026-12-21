@@ -1,5 +1,7 @@
 package com.nuvio.tv.ui.screens.detail
 
+import com.nuvio.tv.core.translate.rememberTranslatedDescription
+
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -120,7 +122,7 @@ internal fun EpisodeShufflePreview(
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, modifier = Modifier.size(18.dp))
                     Text(stringResource(R.string.action_back), modifier = Modifier.padding(start = 8.dp))
                 }
-                Text(meta.name, style = MaterialTheme.typography.titleLarge, color = NuvioTheme.colors.TextPrimary,
+                Text(rememberTranslatedDescription(meta.name), style = MaterialTheme.typography.titleLarge, color = NuvioTheme.colors.TextPrimary,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Row(
@@ -140,7 +142,7 @@ internal fun EpisodeShufflePreview(
                         color = NuvioTheme.colors.Primary)
                     Text(stringResource(R.string.season_episode_format, episode.season ?: 0, episode.episode ?: 0),
                         style = MaterialTheme.typography.titleMedium, color = NuvioTheme.colors.TextSecondary)
-                    val episodeName = episode.title.localizeEpisodeTitle(LocalContext.current)
+                    val episodeName = rememberTranslatedDescription(episode.title.localizeEpisodeTitle(LocalContext.current))
                     Text(episodeName,
                         modifier = Modifier.align(episodeName.contentTextDirection().toAbsoluteAlignment()),
                         style = (if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineLarge)

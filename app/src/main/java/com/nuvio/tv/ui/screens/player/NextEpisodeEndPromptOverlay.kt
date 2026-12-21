@@ -1,5 +1,7 @@
 @file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 
+import com.nuvio.tv.core.translate.rememberTranslatedDescription
+
 package com.nuvio.tv.ui.screens.player
 
 import com.nuvio.tv.ui.util.isRtlLayout
@@ -142,11 +144,12 @@ fun NextEpisodeEndPromptOverlay(
 
 @Composable
 private fun nextEpisodeEndPromptLabel(nextEpisode: NextEpisodeInfo): String {
-    if (nextEpisode.isOtherType) return nextEpisode.title
+    if (nextEpisode.isOtherType) return rememberTranslatedDescription(nextEpisode.title)
     val episodeCode = stringResource(
         R.string.season_episode_format,
         nextEpisode.season,
         nextEpisode.episode
     )
-    return "$episodeCode - ${nextEpisode.title}"
+    val localizedTitle = rememberTranslatedDescription(nextEpisode.title)
+    return "$episodeCode - $localizedTitle"
 }

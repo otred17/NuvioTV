@@ -1,5 +1,7 @@
 @file:OptIn(androidx.tv.material3.ExperimentalTvMaterial3Api::class)
 
+import com.nuvio.tv.core.translate.rememberTranslatedDescription
+
 package com.nuvio.tv.ui.screens.player
 
 import com.nuvio.tv.ui.util.towardEnd
@@ -444,13 +446,13 @@ private fun NextEpisodeStatusLine(text: String, modifier: Modifier = Modifier) {
 
 @Composable
 private fun nextEpisodeDisplayLabel(nextEpisode: NextEpisodeInfo): String {
-    if (nextEpisode.isOtherType) return nextEpisode.title
+    if (nextEpisode.isOtherType) return rememberTranslatedDescription(nextEpisode.title)
     val context = LocalContext.current
     val code = stringResource(
         R.string.season_episode_format,
         nextEpisode.season,
         nextEpisode.episode,
     )
-    val localizedTitle = nextEpisode.title.localizeEpisodeTitle(context)
+    val localizedTitle = rememberTranslatedDescription(nextEpisode.title.localizeEpisodeTitle(context))
     return "$code • $localizedTitle"
 }

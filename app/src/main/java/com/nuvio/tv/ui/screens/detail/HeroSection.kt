@@ -170,9 +170,9 @@ fun HeroContentSection(
     val strCreator = stringResource(R.string.hero_creator)
     val strDirector = stringResource(R.string.hero_director)
     val strWriter = stringResource(R.string.hero_writer)
-    val creditLine = remember(meta.director, meta.writer, isSeriesApi) {
-        val directorLine = meta.director.takeIf { it.isNotEmpty() }?.joinToString(", ")
-        val writerLine = meta.writer.takeIf { it.isNotEmpty() }?.joinToString(", ")
+    val directorLine = meta.director.map { rememberTranslatedDescription(it) }.joinToString(", ")
+    val writerLine = meta.writer.map { rememberTranslatedDescription(it) }.joinToString(", ")
+    val creditLine = remember(directorLine, writerLine, isSeriesApi, strCreator, strDirector, strWriter) {
         when {
             !directorLine.isNullOrBlank() -> {
                 if (isSeriesApi) strCreator.format(directorLine) else strDirector.format(directorLine)

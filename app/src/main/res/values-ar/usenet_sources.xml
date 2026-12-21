@@ -294,4 +294,17 @@
     <string name="usenet_filter_category">الفئة</string>
     <string name="usenet_filter_audio">وسوم الصوت</string>
     <string name="usenet_filter_age">عمر الإصدار</string>
+    <string name="usenet_indexer_advanced_description">مطابقة العناوين والتصنيفات ومهلة الطلب ومعرّفات وكيل المستخدم</string>
+    <string name="usenet_indexer_categories_hint">أرقام تصنيفات Newznab مفصولة بفواصل. اتركها فارغة للبحث في %1$s عن الأفلام وفي %2$s عن المسلسلات. أضف تصنيفات المفهرس الخاصة إذا كانت بعض الإصدارات خارج هذه التصنيفات.</string>
+    <string name="usenet_indexer_categories_invalid">استخدم أرقام التصنيفات مفصولة بفواصل، مثل 2000,2100.</string>
+    <string name="usenet_indexer_download_user_agent_description">يُرسل عند تنزيل ملفات NZB من هذا المفهرس. اتركه على الإعداد العام ما لم يتطلب المفهرس قيمة مختلفة.</string>
+    <string name="usenet_indexer_movie_categories">تصنيفات الأفلام</string>
+    <string name="usenet_indexer_search_user_agent_description">يُرسل إلى هذا المفهرس عند البحث والتحقق من الإمكانات والاختبار. اتركه على الإعداد العام ما لم يتطلب المفهرس قيمة مختلفة.</string>
+    <string name="usenet_indexer_timeout">مهلة الطلب</string>
+    <string name="usenet_indexer_timeout_default">الافتراضي (%1$d ث)</string>
+    <string name="usenet_indexer_timeout_description">المدة المسموح بها لكل طلب إلى هذا المفهرس قبل اعتباره فاشلًا.</string>
+    <string name="usenet_indexer_tv_categories">تصنيفات المسلسلات</string>
+    <string name="usenet_seconds">%1$d ث</string>
+    <string name="usenet_user_agent_global">الإعداد العام (%1$s)</string>
+    <string name="usenet_user_agent_use_global">استخدام الإعداد العام</string>
 </resources>

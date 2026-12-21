@@ -1,5 +1,7 @@
 package com.nuvio.tv.ui.screens.detail
 
+import com.nuvio.tv.core.translate.rememberTranslatedDescription
+
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 import androidx.compose.animation.AnimatedVisibility
@@ -214,7 +216,7 @@ fun SharedTrailerOverlay(
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
-                    text = title,
+                    text = rememberTranslatedDescription(title),
                     style = MaterialTheme.typography.titleLarge,
                     color = Color.White
                 )

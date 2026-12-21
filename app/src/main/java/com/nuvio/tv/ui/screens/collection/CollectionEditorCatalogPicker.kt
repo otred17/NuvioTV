@@ -1,5 +1,7 @@
 package com.nuvio.tv.ui.screens.collection
 
+import com.nuvio.tv.core.translate.rememberTranslatedCatalogTitle
+
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 import androidx.compose.foundation.BorderStroke
@@ -187,7 +189,7 @@ fun CatalogPickerContent(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = catalog.catalogName.replaceFirstChar { it.uppercase() },
+                                text = rememberTranslatedCatalogTitle(catalog.catalogName.replaceFirstChar { it.uppercase() }),
                                 style = MaterialTheme.typography.titleSmall,
                                 color = NuvioTheme.colors.TextPrimary
                             )

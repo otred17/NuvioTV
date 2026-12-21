@@ -1,6 +1,6 @@
 package com.nuvio.tv.ui.components
 
-import com.nuvio.tv.core.translate.rememberTranslatedDescription
+import com.nuvio.tv.core.translate.rememberTranslatedCatalogTitle
 
 import androidx.compose.ui.semantics.clearAndSetSemantics
 
@@ -297,10 +297,11 @@ fun CatalogRowSection(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xs)) {
+                val translatedCatalogTitle = rememberTranslatedCatalogTitle(catalogTitle.ifBlank { " " })
                 Text(
-                    text = rememberTranslatedDescription(catalogTitle.ifBlank { " " }),
+                    text = translatedCatalogTitle,
                     style = MaterialTheme.typography.headlineMedium.copy(
-                        textDirection = catalogTitle.contentTextDirection()
+                        textDirection = translatedCatalogTitle.contentTextDirection()
                     ),
                     color = if (catalogTitle.isBlank()) Color.Transparent else NuvioTheme.colors.TextPrimary,
                     maxLines = 3,

@@ -1,5 +1,7 @@
 @file:OptIn(ExperimentalTvMaterial3Api::class)
 
+import com.nuvio.tv.core.translate.rememberTranslatedCatalogTitle
+
 package com.nuvio.tv.ui.screens
 
 import com.nuvio.tv.domain.model.catalogRowLegacyKey
@@ -213,7 +215,7 @@ fun CatalogSeeAllScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = catalogRow?.catalogName ?: stringResource(R.string.catalog_see_all_title_fallback),
+                text = catalogRow?.catalogName?.let { rememberTranslatedCatalogTitle(it) } ?: stringResource(R.string.catalog_see_all_title_fallback),
                 style = MaterialTheme.typography.headlineLarge,
                 color = NuvioTheme.colors.TextPrimary
             )

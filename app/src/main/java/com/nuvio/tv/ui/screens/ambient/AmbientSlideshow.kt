@@ -1,5 +1,7 @@
 package com.nuvio.tv.ui.screens.ambient
 
+import com.nuvio.tv.core.translate.rememberTranslatedDescription
+
 import android.content.Context
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -201,7 +203,7 @@ fun AmbientSlideshow(
                 )
             } else {
                 Text(
-                    text = loaded.slide.title,
+                    text = rememberTranslatedDescription(loaded.slide.title),
                     style = MaterialTheme.typography.displaySmall,
                     fontWeight = FontWeight.Bold,
                     color = Color.White,
@@ -214,7 +216,7 @@ fun AmbientSlideshow(
             if (loaded.slide.genres.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(14.dp))
                 Text(
-                    text = loaded.slide.genres.joinToString("  •  "),
+                    text = loaded.slide.genres.map { genre -> rememberTranslatedDescription(genre) }.joinToString("  •  "),
                     style = MaterialTheme.typography.titleSmall,
                     color = Color.White.copy(alpha = 0.85f),
                     textAlign = TextAlign.Center,

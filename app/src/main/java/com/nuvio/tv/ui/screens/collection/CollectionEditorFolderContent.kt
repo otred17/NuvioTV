@@ -927,7 +927,9 @@ fun FolderEditorContent(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = catalog?.catalogName?.replaceFirstChar { it.uppercase() }
+                        text = catalog?.catalogName?.replaceFirstChar { it.uppercase() }?.let {
+                            com.nuvio.tv.core.translate.rememberTranslatedCatalogTitle(it)
+                        }
                             ?: tmdbSource?.title
                             ?: traktSource?.title
                             ?: addonCatalogInfo?.catalogName?.replaceFirstChar { it.uppercase() }

@@ -509,6 +509,9 @@ private fun HeroSection(
             val strBorn = stringResource(R.string.cast_detail_born)
             val strBornDied = stringResource(R.string.cast_detail_born_died)
             val strAge = stringResource(R.string.cast_detail_age)
+            val translatedPlaceOfBirth = person.placeOfBirth
+                ?.takeIf { it.isNotBlank() }
+                ?.let { rememberTranslatedDescription(it) }
             val infoItems = buildList {
                 person.birthday?.let { bday ->
                     val age = calculateAge(bday, person.deathday)
@@ -522,13 +525,15 @@ private fun HeroSection(
                     }
                     add(line)
                 }
-                person.placeOfBirth?.let { add(it) }
+                translatedPlaceOfBirth?.let { add(it) }
             }
             if (infoItems.isNotEmpty()) {
                 infoItems.forEach { info ->
                     Text(
                         text = info,
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            textDirection = info.contentTextDirection()
+                        ),
                         color = NuvioTheme.colors.TextSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -540,7 +545,7 @@ private fun HeroSection(
 
             // Biography
             person.biography?.let { bio ->
-            val translatedBio = com.nuvio.tv.core.translate.rememberTranslatedDescription(bio)
+                val translatedBio = rememberTranslatedDescription(bio)
                 if (isBiographyExpanded) {
                     Box(
                         modifier = Modifier
@@ -566,10 +571,10 @@ private fun HeroSection(
                     )
                 } else {
                     Text(
-                        text = bio,
+                        text = translatedBio,
                         style = MaterialTheme.typography.bodyMedium.copy(
                             lineHeight = 20.sp,
-                            textDirection = bio.contentTextDirection()
+                            textDirection = translatedBio.contentTextDirection()
                         ),
                         color = NuvioTheme.colors.TextSecondary,
                         maxLines = 5,
@@ -801,7 +806,7 @@ private fun CastDetailSkeleton(personName: String) {
                         .padding(top = NuvioTheme.spacing.xs)
                 ) {
                     Text(
-                        text = personName,
+                        text = rememberTranslatedDescription(personName),
                         style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold),
                         color = NuvioTheme.colors.TextPrimary,
                         maxLines = 1,

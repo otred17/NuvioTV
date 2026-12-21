@@ -263,6 +263,7 @@
     <string name="cast_role_creator">المؤلف</string>
     <string name="cast_role_director">المخرج</string>
     <string name="cast_role_writer">الكاتب</string>
+    <string name="cast_role_self">بشخصيته</string>
     <string name="detail_tab_ratings">التقييمات</string>
     <string name="detail_tab_more_like_this">مقترحات مشابهة</string>
     <string name="detail_tab_trailer">الإعلان</string>
@@ -1742,7 +1743,7 @@
     <string name="stream_player_internal">داخلي</string>
     <string name="stream_player_external">خارجي</string>
     <string name="stream_filter_all">الكل</string>
-    <string name="stream_episode_label">S%1$d E%2$d</string>
+    <string name="stream_episode_label">م%1$d ح%2$d</string>
 
 
     <!-- PlayerScreen -->
@@ -1790,7 +1791,7 @@
     <string name="player_ends_at">ينتهي عند %1$s</string>
     <string name="player_live_watched">مباشر %1$s</string>
     <!-- Season/episode code shown in player UI (e.g. S01E02). %1$d = season, %2$d = episode. -->
-    <string name="season_episode_format">S%1$d E%2$d</string>
+    <string name="season_episode_format">م%1$d ح%2$d</string>
     <string name="player_subtitle_delay">تأخير الترجمة</string>
     <string name="player_error_title">خطأ في التشغيل</string>
     <string name="player_go_back">رجوع</string>
@@ -2417,8 +2418,8 @@
     <!-- Playback subtitle settings -->
 
     <!-- Episode ratings -->
-    <string name="ratings_season_label">S%1$d</string>
-    <string name="ratings_episode_label">E%1$d</string>
+    <string name="ratings_season_label">م%1$d</string>
+    <string name="ratings_episode_label">ح%1$d</string>
 
     <!-- Content descriptions -->
     <string name="cd_play">تشغيل</string>

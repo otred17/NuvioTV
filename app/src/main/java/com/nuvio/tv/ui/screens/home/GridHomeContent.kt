@@ -1,6 +1,6 @@
 package com.nuvio.tv.ui.screens.home
 
-import com.nuvio.tv.core.translate.rememberTranslatedDescription
+import com.nuvio.tv.core.translate.rememberTranslatedCatalogTitle
 
 import com.nuvio.tv.ui.theme.NuvioTheme
 
@@ -876,7 +876,7 @@ private fun SectionDivider(
             .fillMaxWidth()
             .padding(top = NuvioTheme.spacing.xl, bottom = NuvioTheme.spacing.md)
     ) {
-        val translatedNameText = rememberTranslatedDescription(catalogName)
+        val translatedNameText = rememberTranslatedCatalogTitle(catalogName)
         Text(
             text = translatedNameText,
             style = MaterialTheme.typography.headlineMedium.copy(
@@ -909,10 +909,11 @@ private fun StickyCategoryHeader(
             .background(headerGradient)
             .padding(horizontal = NuvioTheme.spacing.xxxl, vertical = NuvioTheme.spacing.md)
     ) {
+        val translatedSectionName = rememberTranslatedCatalogTitle(sectionName)
         Text(
-            text = sectionName,
+            text = translatedSectionName,
             style = MaterialTheme.typography.titleLarge.copy(
-                textDirection = sectionName.contentTextDirection()
+                textDirection = translatedSectionName.contentTextDirection()
             ),
             color = NuvioTheme.colors.TextPrimary
         )

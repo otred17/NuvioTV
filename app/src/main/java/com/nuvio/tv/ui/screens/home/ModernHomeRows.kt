@@ -2,6 +2,8 @@
 
 package com.nuvio.tv.ui.screens.home
 
+import com.nuvio.tv.core.translate.rememberTranslatedCatalogTitle
+import com.nuvio.tv.ui.components.rememberArabicPosterUrl
 import com.nuvio.tv.core.translate.rememberTranslatedDescription
 
 import com.nuvio.tv.ui.theme.NuvioTheme
@@ -592,7 +594,7 @@ internal fun ModernRowSection(
         val rowTitleStyle = remember(titleMediumStyle) {
             titleMediumStyle.copy(fontWeight = FontWeight.SemiBold)
         }
-        val rowTitle = if (row.catalogId != null) rememberTranslatedDescription(row.title) else row.title
+        val rowTitle = if (row.catalogId != null) rememberTranslatedCatalogTitle(row.title) else row.title
         val textColor = NuvioTheme.colors.TextPrimary
         val textModifier = remember(rowTitleBottom) {
             Modifier.padding(start = 52.dp, bottom = rowTitleBottom)
@@ -1217,11 +1219,17 @@ private fun ModernCarouselCard(
     } else {
         item.imageUrl ?: item.heroPreview.poster ?: item.heroPreview.backdrop
     }
-    val imageUrl = when {
-        payload == null -> baseImageUrl
-        !payload.focusGifEnabled -> baseImageUrl
-        else -> baseImageUrl
-    }
+    val posterMeta = item.metaPreview
+    val catalogPayload = item.payload as? ModernPayload.Catalog
+    val imageUrl = rememberArabicPosterUrl(
+        contentId = posterMeta?.id ?: catalogPayload?.itemId.orEmpty(),
+        contentType = posterMeta?.apiType ?: catalogPayload?.itemType.orEmpty(),
+        original = baseImageUrl,
+        imdbId = posterMeta?.imdbId,
+        eligible = !isCollectionFolder && !useLandscapeOverlayTreatment && !isBackdropExpanded &&
+            (posterMeta == null || posterMeta.posterShape == com.nuvio.tv.domain.model.PosterShape.POSTER) &&
+            (posterMeta?.rawPosterUrl.isNullOrBlank() || posterMeta?.rawPosterUrl == posterMeta?.poster)
+    )
     // GIF overlay: shown on top of the base image only when focused and loaded
     val focusGifUrl = when {
         payload == null -> null
@@ -1252,10 +1260,10 @@ private fun ModernCarouselCard(
 
     val revalidationKey = com.nuvio.tv.core.image.rememberImageRevalidationKey(imageUrl)
     var customPosterLoadFailed by remember(imageUrl) { mutableStateOf(false) }
-    val imageModel = remember(context, imageUrl, requestWidthPx, requestHeightPx, revalidationKey, isCollectionFolder) {
+    val imageModel = remember(context, imageUrl, baseImageUrl, requestWidthPx, requestHeightPx, revalidationKey, isCollectionFolder) {
         imageUrl?.let {
             val isLandscapeCustomPoster = useLandscapeOverlayTreatment && !effectiveIgnoreLandscapePoster && !item.metaPreview?.landscapePoster.isNullOrBlank()
-            val fallbackUrl = item.cardImageFallbackUrl(isLandscapeCustomPoster)
+            val fallbackUrl = if (imageUrl != baseImageUrl) baseImageUrl else item.cardImageFallbackUrl(isLandscapeCustomPoster)
             val builder = ImageRequest.Builder(context)
                 .data(it)
                 .crossfade(true)
@@ -1592,11 +1600,12 @@ private fun ModernCarouselCard(
                     )
                 )
                 item.subtitle?.takeIf { it.isNotBlank() }?.let { subtitle ->
-                    val resolvedSubtitleStyle = remember(subtitle, labelSmallStyle) {
-                        labelSmallStyle.copy(textDirection = subtitle.contentTextDirection())
+                    val translatedSubtitle = if (isCollectionFolder) subtitle else rememberTranslatedDescription(subtitle)
+                    val resolvedSubtitleStyle = remember(translatedSubtitle, labelSmallStyle) {
+                        labelSmallStyle.copy(textDirection = translatedSubtitle.contentTextDirection())
                     }
                     NuvioFastText(
-                        text = subtitle,
+                        text = translatedSubtitle,
                         style = resolvedSubtitleStyle,
                         color = NuvioTheme.colors.TextSecondary,
                         maxLines = 1,

@@ -755,7 +755,7 @@ private fun EpisodeCommentPickerDialog(
                         )
                     ) {
                         Text(
-                            text = "${selectedEpisodeLabel(episode)}  ${episode.title.localizeEpisodeTitle(androidx.compose.ui.platform.LocalContext.current)}",
+                            text = "${selectedEpisodeLabel(episode)}  ${com.nuvio.tv.core.translate.rememberTranslatedDescription(episode.title.localizeEpisodeTitle(androidx.compose.ui.platform.LocalContext.current))}",
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )

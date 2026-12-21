@@ -833,7 +833,7 @@ private fun RowsContent(
                     tab.isLoading -> {
                         Column(modifier = Modifier.fillMaxWidth()) {
                             Text(
-                                text = rowTitle,
+                                text = com.nuvio.tv.core.translate.rememberTranslatedCatalogTitle(rowTitle),
                                 style = MaterialTheme.typography.headlineSmall,
                                 color = NuvioTheme.colors.TextPrimary,
                                 modifier = Modifier.padding(start = NuvioTheme.spacing.xxxl, end = NuvioTheme.spacing.xxxl, bottom = NuvioTheme.spacing.md)
@@ -851,7 +851,7 @@ private fun RowsContent(
                     tab.error != null -> {
                         Column(modifier = Modifier.fillMaxWidth()) {
                             Text(
-                                text = rowTitle,
+                                text = com.nuvio.tv.core.translate.rememberTranslatedCatalogTitle(rowTitle),
                                 style = MaterialTheme.typography.headlineSmall,
                                 color = NuvioTheme.colors.TextPrimary,
                                 modifier = Modifier.padding(start = NuvioTheme.spacing.xxxl, end = NuvioTheme.spacing.xxxl, bottom = NuvioTheme.spacing.md)

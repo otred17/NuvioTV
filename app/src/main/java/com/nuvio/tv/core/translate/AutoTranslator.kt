@@ -33,7 +33,6 @@ object AutoTranslator {
     private const val KEY_ENABLED = "enabled"
     private const val CACHE_PREFS = "nuvio_arabic_cache_v2"
     private const val MAX_CACHE = 1000
-    private const val MAX_TEXT = 1800
     private const val RETRY_AFTER_MS = 60_000L
 
     var enabled by mutableStateOf(true)
@@ -91,7 +90,14 @@ object AutoTranslator {
         "france" to "فرنسا", "germany" to "ألمانيا", "spain" to "إسبانيا",
         "italy" to "إيطاليا", "turkey" to "تركيا", "saudi arabia" to "السعودية",
         "movies" to "أفلام", "series" to "مسلسلات", "tv shows" to "مسلسلات",
-        "popular" to "شائع", "trending" to "الأكثر رواجًا", "new releases" to "إصدارات جديدة",
+        "popular" to "الأكثر شعبية", "featured" to "مختارات",
+        "movie" to "فيلم", "tv show" to "مسلسل", "self" to "بشخصيته",
+        "director" to "المخرج", "writer" to "الكاتب", "creator" to "المؤلف",
+        "released" to "تم الإصدار", "returning series" to "مستمر", "ended" to "مكتمل",
+        "canceled" to "ملغى", "cancelled" to "ملغى", "in production" to "قيد الإنتاج",
+        "english" to "الإنجليزية", "japanese" to "اليابانية", "korean" to "الكورية",
+        "french" to "الفرنسية", "spanish" to "الإسبانية", "german" to "الألمانية",
+        "arabic" to "العربية", "turkish" to "التركية", "trending" to "الأكثر رواجًا", "new releases" to "إصدارات جديدة",
         "top rated" to "الأعلى تقييمًا", "recently added" to "المضافة مؤخرًا"
     )
 
@@ -101,7 +107,7 @@ object AutoTranslator {
 
     internal fun isTranslatable(text: String): Boolean {
         val clean = text.trim()
-        if (clean.length !in 2..MAX_TEXT || technical.containsMatchIn(clean)) return false
+        if (clean.length !in 2..MAX_PUBLIC_METADATA_LENGTH || technical.containsMatchIn(clean)) return false
         if (clean.lowercase(java.util.Locale.ROOT) in fixed) return false
         val letters = clean.filter { it.isLetter() }
         if (letters.isEmpty()) return false
@@ -137,6 +143,29 @@ object AutoTranslator {
         val clean = original.trim()
         if (!shouldTranslate(clean)) return original
         cached(clean)?.let { return it }
+        if (clean.length > MAX_TRANSLATION_REQUEST_LENGTH) {
+            // Translate long biographies/descriptions in bounded requests. Each part
+            // uses the normal cache, privacy checks, timeout and concurrency limit.
+            // Do not cache an incomplete translation if a request fails.
+            val translated = StringBuilder()
+            for (part in splitPublicMetadata(clean)) {
+                if (!enabled) return original
+                val content = part.trim()
+                if (content.isEmpty() || !isTranslatable(content)) {
+                    translated.append(part)
+                    continue
+                }
+                val localized = translateToArabic(content)
+                if (localized == content) return original
+                translated.append(part.takeWhile { it.isWhitespace() })
+                translated.append(localized)
+                translated.append(part.takeLastWhile { it.isWhitespace() })
+            }
+            if (!enabled) return original
+            return translated.toString().also { value ->
+                synchronized(cache) { cache[clean] = value }
+            }
+        }
         return withContext(Dispatchers.IO) {
             val lock = locks[(clean.hashCode() and Int.MAX_VALUE) % locks.size]
             lock.withLock {

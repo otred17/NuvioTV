@@ -767,18 +767,19 @@ private fun HeroTitleContent(
         }
 
         val localizedStatus = rememberHeroStatusBadgeText(preview.statusText, preview.isSeries)
+        val translatedLanguage = preview.languageText?.let { rememberTranslatedDescription(it) }
         val secondaryMeta = remember(
             preview.secondaryHighlightText,
             preview.ageRatingText,
             localizedStatus,
-            preview.languageText
+            translatedLanguage
         ) {
             ModernHeroSecondaryMeta(
                 highlightText = preview.secondaryHighlightText?.trim()?.takeIf { it.isNotBlank() },
                 ageRating = heroAgeRatingBadgeText(preview.ageRatingText),
                 status = localizedStatus,
                 details = buildList {
-                    preview.languageText?.trim()?.takeIf { it.isNotBlank() }?.let(::add)
+                    translatedLanguage?.trim()?.takeIf { it.isNotBlank() }?.let(::add)
                 }
             )
         }
@@ -805,14 +806,12 @@ private fun HeroTitleContent(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(metaSpacing)
         ) {
-            val leadingMetaText = remember(preview.contentTypeText, preview.genres, context) {
-                buildList {
-                    preview.contentTypeText?.takeIf { it.isNotBlank() }?.let(::add)
-                    preview.genres.firstOrNull()?.takeIf { it.isNotBlank() }?.let { genre ->
-                        add(com.nuvio.tv.ui.util.localizedGenreLabel(context, genre))
-                    }
-                }.joinToString(separator = " • ")
+            val translatedType = preview.contentTypeText?.let { rememberTranslatedDescription(it) }
+            val translatedGenre = preview.genres.firstOrNull()?.takeIf { it.isNotBlank() }?.let { genre ->
+                rememberTranslatedDescription(com.nuvio.tv.ui.util.localizedGenreLabel(context, genre))
             }
+            val leadingMetaText = listOfNotNull(translatedType, translatedGenre)
+                .filter { it.isNotBlank() }.joinToString(" • ")
             val hasLeadingMeta = leadingMetaText.isNotBlank()
 
             val runtimeText = preview.runtimeText
