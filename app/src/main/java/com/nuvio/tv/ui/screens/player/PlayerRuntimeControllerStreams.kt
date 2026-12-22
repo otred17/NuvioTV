@@ -1,5 +1,7 @@
 package com.nuvio.tv.ui.screens.player
 
+import com.nuvio.tv.core.streams.sortStreamsByQuality
+
 import android.content.Intent
 import android.net.Uri
 import android.util.Log
@@ -62,7 +64,7 @@ internal fun PlayerRuntimeController.scheduleSourceBadgeApplication() {
                     badgedByKey[s.sourceBadgeMergeKey()] ?: s
                 }
                 val selectedAddon = current.sourceSelectedAddonFilter
-                val fullFiltered = updatedAll.filterByAddon(selectedAddon)
+                val fullFiltered = sortStreamsByQuality(updatedAll.filterByAddon(selectedAddon))
                 sourceFilterFullList = fullFiltered
                 val pageEnd = current.sourceFilteredStreams.size.coerceAtMost(fullFiltered.size)
                     .coerceAtLeast(SOURCE_FILTER_PAGE_SIZE.coerceAtMost(fullFiltered.size))
@@ -282,7 +284,7 @@ internal fun PlayerRuntimeController.loadSourceStreams(forceRefresh: Boolean) {
                             availableAddons
                         }
                         val selectedAddon = it.sourceSelectedAddonFilter?.takeIf { name -> name in mergedAvailableAddons }
-                        val filteredStreams = badgePreserved.filterByAddon(selectedAddon)
+                        val filteredStreams = sortStreamsByQuality(badgePreserved.filterByAddon(selectedAddon))
                         sourceFilterFullList = filteredStreams
                         val paginatedStreams = if (filteredStreams.size > SOURCE_FILTER_PAGE_SIZE) {
                             filteredStreams.subList(0, SOURCE_FILTER_PAGE_SIZE)
@@ -388,7 +390,7 @@ private fun PlayerRuntimeController.replacePreparedSourceStream(
             state
         } else {
             val selectedAddon = state.sourceSelectedAddonFilter
-            val fullFiltered = updatedStreams.filterByAddon(selectedAddon)
+            val fullFiltered = sortStreamsByQuality(updatedStreams.filterByAddon(selectedAddon))
             sourceFilterFullList = fullFiltered
             val pageEnd = state.sourceFilteredStreams.size.coerceAtMost(fullFiltered.size)
                 .coerceAtLeast(SOURCE_FILTER_PAGE_SIZE.coerceAtMost(fullFiltered.size))
@@ -418,7 +420,7 @@ internal fun PlayerRuntimeController.dismissSourcesPanel() {
 
 internal fun PlayerRuntimeController.filterSourceStreamsByAddon(addonName: String?) {
     val allStreams = _uiState.value.sourceAllStreams
-    val fullFiltered = allStreams.filterByAddon(addonName)
+    val fullFiltered = sortStreamsByQuality(allStreams.filterByAddon(addonName))
     sourceFilterFullList = fullFiltered
     val paginatedStreams = if (fullFiltered.size > SOURCE_FILTER_PAGE_SIZE) {
         fullFiltered.subList(0, SOURCE_FILTER_PAGE_SIZE)

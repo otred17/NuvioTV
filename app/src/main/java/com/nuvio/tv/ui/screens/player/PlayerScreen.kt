@@ -224,6 +224,7 @@ fun PlayerScreen(
     onOpenPartyMedia: (PartyMedia) -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val localizedLogo = com.nuvio.tv.ui.components.rememberArabicLogoUrl(uiState.currentVideoId.orEmpty(), uiState.contentType.orEmpty(), uiState.logo)
     val playerBadges = rememberPlayerBadges(viewModel, uiState)
     val partyState by viewModel.party.state.collectAsState()
     val partyPlayback by viewModel.party.playback.collectAsState()
@@ -1301,7 +1302,7 @@ fun PlayerScreen(
             visible = (uiState.showLoadingOverlay || uiState.showEpisodeAutoPlayLoadingOverlay) &&
                 uiState.error == null && !postPlayRecommendationState.isVisible,
             backdropUrl = uiState.backdrop,
-            logoUrl = uiState.logo,
+            logoUrl = localizedLogo,
             title = uiState.title,
             message = if (uiState.isEpisodeAutoPlaySearching) {
                 stringResource(R.string.stream_finding_source).takeIf { uiState.showPlayerLoadingStatus }
@@ -1338,7 +1339,7 @@ fun PlayerScreen(
                 !uiState.showLoadingOverlay && !postPlayRecommendationState.isVisible,
             onClose = { viewModel.onEvent(PlayerEvent.OnDismissPauseOverlay) },
             title = uiState.title,
-            logo = uiState.logo,
+            logo = localizedLogo,
             episodeTitle = uiState.currentEpisodeTitle,
             season = uiState.currentSeason,
             episode = uiState.currentEpisode,

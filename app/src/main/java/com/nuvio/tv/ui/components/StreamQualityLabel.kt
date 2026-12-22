@@ -6,12 +6,11 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
 import com.nuvio.tv.R
-import com.nuvio.tv.core.streams.MediaQualityParser
+import com.nuvio.tv.core.streams.reportedStreamHeight
 import com.nuvio.tv.core.streams.StreamQualityProbe
 import com.nuvio.tv.core.streams.qualityDisplayName
 import com.nuvio.tv.domain.model.Stream
 import kotlinx.coroutines.Dispatchers
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
@@ -21,11 +20,7 @@ internal fun rememberStreamDisplayNameWithQuality(stream: Stream, fallback: Stri
     val base = remember(stream, fallback) { stream.getDisplayNameOrNull() ?: fallback }
     val unknown = stringResource(R.string.stream_quality_unknown)
     val reported = remember(stream) {
-        stream.quality?.trim()?.toIntOrNull()?.takeIf { it in 100..8640 }
-            ?: MediaQualityParser.reportedHeight(
-                stream.quality, stream.name, stream.title, stream.behaviorHints?.filename,
-                stream.url?.toHttpUrlOrNull()?.pathSegments?.lastOrNull()
-            )
+        reportedStreamHeight(stream)
     }
     // Final plugin callbacks may update subtitle metadata; keep the quality job
     // alive when the URL and request headers are unchanged.

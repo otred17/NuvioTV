@@ -438,6 +438,7 @@ fun StreamScreen(
         }
     }
 
+    val localizedLogo = com.nuvio.tv.ui.components.rememberArabicLogoUrl(uiState.videoId, uiState.contentType, uiState.logo)
     val showOverlay = uiState.showDirectAutoPlayOverlay || uiState.externalPlayerOverlayVisible
 
     Box(
@@ -458,7 +459,7 @@ fun StreamScreen(
             LoadingOverlay(
                 visible = true,
                 backdropUrl = uiState.backdrop ?: uiState.poster,
-                logoUrl = uiState.logo,
+                logoUrl = localizedLogo,
                 title = uiState.title,
                 message = stringResource(R.string.stream_finding_source),
                 modifier = Modifier.fillMaxSize()
@@ -467,7 +468,7 @@ fun StreamScreen(
             LoadingOverlay(
                 visible = true,
                 backdropUrl = uiState.backdrop ?: uiState.poster,
-                logoUrl = uiState.logo,
+                logoUrl = localizedLogo,
                 title = uiState.title,
                 message = if (uiState.directAutoPlayMessage != null) {
                     uiState.directAutoPlayMessage
@@ -485,7 +486,7 @@ fun StreamScreen(
                 // Left side - Title/Logo (centered vertically)
                 LeftContentSection(
                     title = uiState.title,
-                    logo = uiState.logo,
+                    logo = localizedLogo,
                     isEpisode = uiState.isEpisode,
                     season = uiState.season,
                     episode = uiState.episode,

@@ -1,5 +1,9 @@
 package com.nuvio.tv.ui.screens.player
 
+import com.nuvio.tv.core.streams.StreamQualityProbe
+import com.nuvio.tv.core.streams.sortStreamsByQuality
+import kotlinx.coroutines.flow.drop
+
 import com.nuvio.tv.data.repository.AddonEventDispatcher
 import com.nuvio.tv.data.repository.AddonPlayerAction
 import com.nuvio.tv.data.repository.AddonPlayerEventTarget
@@ -861,6 +865,17 @@ class PlayerRuntimeController(
         }
 
     init {
+        scope.launch {
+            StreamQualityProbe.revision.drop(1).collect {
+                _uiState.update { state ->
+                    if (!state.showSourcesPanel) state else {
+                        val sorted = sortStreamsByQuality(sourceFilterFullList)
+                        sourceFilterFullList = sorted
+                        state.copy(sourceFilteredStreams = sorted.take(state.sourceFilteredStreams.size))
+                    }
+                }
+            }
+        }
         // NOTE: Saved watch progress is loaded inside preparePlaybackBeforeStart()
         // via loadSavedProgressSuspend() — NOT here.  Loading it in the init block
         // was a fire-and-forget coroutine that raced against initializePlayer(),

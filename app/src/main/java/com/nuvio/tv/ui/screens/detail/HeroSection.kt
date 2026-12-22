@@ -153,17 +153,18 @@ fun HeroContentSection(
     val canToggleWatched = remember(meta) {
         meta.isWatchedAsOneItem() || meta.isSeriesWithWatchableEpisodes()
     }
-    val logoModel =remember(context, meta.logo) {
-        meta.logo?.let { logo ->
+    val localizedLogo = com.nuvio.tv.ui.components.rememberArabicLogoUrl(meta.id, meta.apiType, meta.logo)
+    val logoModel =remember(context, localizedLogo) {
+        localizedLogo?.let { logo ->
             ImageRequest.Builder(context)
                 .data(logo)
                 .crossfade(true)
                 .build()
         }
     }
-    var logoLoadFailed by remember(meta.logo) { mutableStateOf(false) }
+    var logoLoadFailed by remember(localizedLogo) { mutableStateOf(false) }
     val shouldShowLogo =
-        !meta.logo.isNullOrBlank() &&
+        !localizedLogo.isNullOrBlank() &&
             !logoLoadFailed
     val libraryAddPainter = rememberRawSvgPainter(rawIconRes = com.nuvio.tv.R.raw.library_add_plus)
     val trailerPainter = rememberRawSvgPainter(rawIconRes = com.nuvio.tv.R.raw.trailer_play_button)

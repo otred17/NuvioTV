@@ -1,0 +1,30 @@
+package com.nuvio.tv.core.streams
+
+import com.nuvio.tv.domain.model.Stream
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class StreamQualityOrderingTest {
+    private fun stream(name: String, quality: String?) = Stream(
+        name = name, title = null, description = null, url = null, ytId = null,
+        infoHash = null, fileIdx = null, externalUrl = null, behaviorHints = null,
+        addonName = name, addonLogo = null, quality = quality
+    )
+
+    @Test fun descendingAcrossProvidersAndStableTies() {
+        val low = stream("low", "720p")
+        val first = stream("first", "1080p")
+        val second = stream("second", "1080")
+        val unknown = stream("unknown", null)
+        val top = stream("top", "4K")
+        assertEquals(listOf(top, first, second, low, unknown),
+            sortStreamsByQuality(listOf(low, first, unknown, top, second)))
+    }
+
+    @Test fun dashQualityUsesExplicitDimensions() {
+        assertEquals(MediaQuality(1080, true), MediaQualityParser.dash(
+            """<MPD><Representation width="1280" height="720"/><Representation width="1920" height="1080"/></MPD>""".toByteArray()
+        ))
+        assertEquals(null, MediaQualityParser.dash("""<MPD><Representation bandwidth="1080"/></MPD>""".toByteArray()))
+    }
+}

@@ -5,6 +5,10 @@
 
 package com.nuvio.tv.ui.screens.player
 
+import androidx.compose.runtime.collectAsState
+import com.nuvio.tv.core.streams.StreamQualityProbe
+import com.nuvio.tv.core.streams.sortStreamsByQuality
+
 import com.nuvio.tv.core.translate.rememberTranslatedDescription
 
 import com.nuvio.tv.ui.util.isRtlLayout
@@ -183,6 +187,10 @@ private fun EpisodeStreamsView(
     onAddonFilterSelected: (String?) -> Unit,
     onStreamSelected: (Stream) -> Unit
 ) {
+    val qualityRevision by StreamQualityProbe.revision.collectAsState()
+    val sortedStreams = remember(uiState.episodeFilteredStreams, qualityRevision) {
+        sortStreamsByQuality(uiState.episodeFilteredStreams)
+    }
     val isRtl = isRtlLayout()
     val streamListState = rememberLazyListState()
     var userMovedFromFirstResult by remember { mutableStateOf(false) }
@@ -214,9 +222,9 @@ private fun EpisodeStreamsView(
         }
     }
 
-    val streamKeys = remember(uiState.episodeFilteredStreams) {
+    val streamKeys = remember(sortedStreams) {
         val seen = mutableMapOf<String, Int>()
-        uiState.episodeFilteredStreams.map { stream ->
+        sortedStreams.map { stream ->
             val base = stream.stableKey(0)
             val count = seen.getOrDefault(base, 0)
             seen[base] = count + 1
@@ -415,7 +423,7 @@ private fun EpisodeStreamsView(
             )
         }
 
-        uiState.episodeFilteredStreams.isEmpty() -> {
+        sortedStreams.isEmpty() -> {
             Text(
                 text = stringResource(R.string.episodes_panel_no_streams),
                 style = MaterialTheme.typography.bodyLarge,
@@ -484,7 +492,7 @@ private fun EpisodeStreamsView(
                         }
                     }
             ) {
-                itemsIndexed(uiState.episodeFilteredStreams, key = { index, _ ->
+                itemsIndexed(sortedStreams, key = { index, _ ->
                     streamKeys[index]
                 }) { index, stream ->
                     StreamItem(

@@ -7,6 +7,8 @@ import java.util.Locale
 // Catalogue headings and media types have specific meanings that general-purpose
 // translation can lose. Never translate an already-localized type together with a heading.
 private val catalogueHeadings = mapOf(
+    "all time popular" to "الأكثر شعبية على الإطلاق",
+    "all time popular anilist" to "الأكثر شعبية على AniList",
     "popular" to "الأكثر شعبية",
     "most popular" to "الأكثر شعبية",
     "featured" to "مختارات",

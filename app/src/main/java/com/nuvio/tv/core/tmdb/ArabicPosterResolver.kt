@@ -26,7 +26,7 @@ internal fun selectArabicPosterPath(images: List<TmdbImage>): String? =
 internal fun arabicPosterMediaType(type: String): String? =
     when (type.lowercase(Locale.ROOT)) {
         "movie", "film" -> "movie"
-        "series", "tv", "show", "tvshow" -> "tv"
+        "series", "tv", "show", "tvshow", "anime" -> "tv"
         else -> null
     }
 
@@ -51,7 +51,10 @@ class ArabicPosterResolver @Inject constructor(
     private val tmdbApi: TmdbApi,
     private val tmdbService: TmdbService
 ) {
-    private data class Result(val url: String?, val until: Long)
+    private data class Artwork(val poster: String?, val logo: String?)
+    private data class Result(val artwork: Artwork?, val until: Long) {
+        fun url(logo: Boolean) = if (logo) artwork?.logo else artwork?.poster
+    }
     private val cache = object : LinkedHashMap<String, Result>(1024, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Result>?): Boolean = size > 1024
     }
@@ -63,22 +66,22 @@ class ArabicPosterResolver @Inject constructor(
         cache[key]?.takeIf { it.until > SystemClock.elapsedRealtime() }
     }
 
-    fun cached(id: String, type: String, imdbId: String?): String? =
-        arabicPosterMediaType(type)?.let { entry(key(id, it, imdbId))?.url }
+    fun cached(id: String, type: String, imdbId: String?, logo: Boolean = false): String? =
+        arabicPosterMediaType(type)?.let { entry(key(id, it, imdbId))?.url(logo) }
 
-    suspend fun resolve(id: String, type: String, imdbId: String?): String? {
+    suspend fun resolve(id: String, type: String, imdbId: String?, logo: Boolean = false): String? {
         val mediaType = arabicPosterMediaType(type) ?: return null
         val lookupId = arabicPosterLookupId(id, imdbId) ?: return null
         if (BuildConfig.TMDB_API_KEY.isBlank()) return null
         val requestKey = key(id, mediaType, imdbId)
-        entry(requestKey)?.let { return it.url }
+        entry(requestKey)?.let { return it.url(logo) }
         return withContext(Dispatchers.IO) {
             // Reuse the same request for rows showing the same item.
             val lock = locks[(requestKey.hashCode() and Int.MAX_VALUE) % locks.size]
             lock.withLock {
-                entry(requestKey)?.let { return@withLock it.url }
+                entry(requestKey)?.let { return@withLock it.url(logo) }
                 var ttl = 30_000L // transient network/error; retry on a later visit
-                val url = try {
+                val artwork = try {
                     network.withPermit {
                         val tmdbId = tmdbService.ensureTmdbId(lookupId, mediaType)?.toIntOrNull()
                         if (tmdbId == null || tmdbId <= 0) {
@@ -92,8 +95,12 @@ class ArabicPosterResolver @Inject constructor(
                             if (!response.isSuccessful || response.body() == null) null
                             else {
                                 ttl = 6 * 60 * 60 * 1000L
-                                selectArabicPosterPath(response.body()?.posters.orEmpty())
-                                    ?.let { "https://image.tmdb.org/t/p/w500$it" }
+                                Artwork(
+                                    poster = selectArabicPosterPath(response.body()?.posters.orEmpty())
+                                        ?.let { "https://image.tmdb.org/t/p/w500$it" },
+                                    logo = selectArabicPosterPath(response.body()?.logos.orEmpty())
+                                        ?.let { "https://image.tmdb.org/t/p/w500$it" }
+                                )
                             }
                         }
                     }
@@ -102,8 +109,8 @@ class ArabicPosterResolver @Inject constructor(
                 } catch (_: Exception) {
                     null
                 }
-                synchronized(cache) { cache[requestKey] = Result(url, SystemClock.elapsedRealtime() + ttl) }
-                url
+                synchronized(cache) { cache[requestKey] = Result(artwork, SystemClock.elapsedRealtime() + ttl) }
+                if (logo) artwork?.logo else artwork?.poster
             }
         }
     }

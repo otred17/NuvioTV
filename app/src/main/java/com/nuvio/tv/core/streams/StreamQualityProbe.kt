@@ -2,6 +2,8 @@ package com.nuvio.tv.core.streams
 
 import android.os.SystemClock
 import com.nuvio.tv.domain.model.Stream
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
@@ -32,6 +34,7 @@ import kotlin.coroutines.resume
  * No player, debrid resolver, torrent, or full media downloads are started.
  */
 internal object StreamQualityProbe {
+    val revision = MutableStateFlow(0L)
     private const val LIMIT = 256 * 1024
     private const val TAIL_LIMIT = 512 * 1024
     private const val REDIRECT_LIMIT = 2
@@ -117,7 +120,7 @@ internal object StreamQualityProbe {
                 try {
                     withTimeoutOrNull(10_000L) {
                         val head = sample(stream, "bytes=0-${LIMIT - 1}", LIMIT) ?: return@withTimeoutOrNull null
-                        head.declaredQuality ?: head.bytes.takeIf { it.size < LIMIT || head.size == it.size.toLong() }?.let(MediaQualityParser::hls)
+                        head.declaredQuality ?: head.bytes.takeIf { it.size < LIMIT || head.size == it.size.toLong() }?.let { MediaQualityParser.hls(it) ?: MediaQualityParser.dash(it) }
                             ?: MediaQualityParser.matroska(head.bytes)
                             ?: MediaQualityParser.mp4(head.bytes)
                             ?: if (MediaQualityParser.isMp4(head.bytes) && head.partial &&
@@ -135,6 +138,7 @@ internal object StreamQualityProbe {
             synchronized(cache) {
                 cache[key] = CacheEntry(quality, SystemClock.elapsedRealtime() + if (quality == null) 60_000L else 900_000L)
             }
+            if (quality != null) revision.update { it + 1 }
             quality
         }
     }

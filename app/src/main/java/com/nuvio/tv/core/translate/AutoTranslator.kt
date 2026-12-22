@@ -33,6 +33,7 @@ object AutoTranslator {
     private const val KEY_ENABLED = "enabled"
     private const val CACHE_PREFS = "nuvio_arabic_cache_v2"
     private const val MAX_CACHE = 1000
+    private const val MAX_DISK_CACHE = 12000
     private const val RETRY_AFTER_MS = 60_000L
 
     var enabled by mutableStateOf(true)
@@ -117,7 +118,7 @@ object AutoTranslator {
     fun cached(text: String): String? = localLabel(text) ?: synchronized(cache) { cache[text.trim()] }
 
     private fun key(text: String): String = MessageDigest.getInstance("SHA-256")
-        .digest(text.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it.toInt() and 0xff) }
+        .digest((if (arabic.containsMatchIn(text)) "mixed-v3:$text" else text).toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it.toInt() and 0xff) }
 
     private fun lookup(text: String): String? = cached(text) ?: diskCache?.getString(key(text), null)?.also {
         synchronized(cache) { cache[text] = it }
@@ -130,7 +131,7 @@ object AutoTranslator {
             val existing = prefs.all
             val hash = key(text)
             val edit = prefs.edit()
-            if (hash !in existing && existing.size >= MAX_CACHE) {
+            if (hash !in existing && existing.size >= MAX_DISK_CACHE) {
                 // Bound on-disk storage; evict a batch to avoid scanning it for every insert.
                 existing.keys.take(100).forEach { edit.remove(it) }
             }
@@ -143,6 +144,39 @@ object AutoTranslator {
         val clean = original.trim()
         if (!shouldTranslate(clean)) return original
         cached(clean)?.let { return it }
+        withContext(Dispatchers.IO) { lookup(clean) }?.let { return it }
+        if (arabic.containsMatchIn(clean)) {
+            // Translate only foreign spans; Arabic letters and existing Arabic wording are untouched.
+            val output = StringBuilder()
+            var start = 0
+            var complete = true
+            for (match in arabic.findAll(clean)) {
+                if (match.range.first > start) {
+                    val span = clean.substring(start, match.range.first)
+                    val content = span.trim()
+                    if (isTranslatable(content)) {
+                        val localized = translateToArabic(content)
+                        if (localized == content) complete = false
+                        output.append(span.takeWhile { it.isWhitespace() }).append(localized)
+                            .append(span.takeLastWhile { it.isWhitespace() })
+                    } else output.append(span)
+                }
+                output.append(match.value)
+                start = match.range.last + 1
+            }
+            val tail = clean.substring(start)
+            val tailContent = tail.trim()
+            if (isTranslatable(tailContent)) {
+                val localized = translateToArabic(tailContent)
+                if (localized == tailContent) complete = false
+                output.append(tail.takeWhile { it.isWhitespace() }).append(localized)
+                    .append(tail.takeLastWhile { it.isWhitespace() })
+            } else output.append(tail)
+            if (!enabled) return original
+            val value = output.toString()
+            if (complete) withContext(Dispatchers.IO) { store(clean, value) }
+            return value
+        }
         if (clean.length > MAX_TRANSLATION_REQUEST_LENGTH) {
             // Translate long biographies/descriptions in bounded requests. Each part
             // uses the normal cache, privacy checks, timeout and concurrency limit.
@@ -163,7 +197,7 @@ object AutoTranslator {
             }
             if (!enabled) return original
             return translated.toString().also { value ->
-                synchronized(cache) { cache[clean] = value }
+                withContext(Dispatchers.IO) { store(clean, value) }
             }
         }
         return withContext(Dispatchers.IO) {

@@ -32,7 +32,8 @@ fun rememberArabicPosterUrl(
     contentType: String,
     original: String?,
     imdbId: String? = null,
-    eligible: Boolean = true
+    eligible: Boolean = true,
+    logo: Boolean = false
 ): String? {
     val context = LocalContext.current
     AutoTranslator.ensureInit(context)
@@ -43,14 +44,18 @@ fun rememberArabicPosterUrl(
             EntryPointAccessors.fromApplication(app, ArabicPosterEntryPoint::class.java).arabicPosterResolver()
         }.getOrNull()
     } ?: return original
-    var localized by remember(resolver, contentId, contentType, imdbId) {
-        mutableStateOf(resolver.cached(contentId, contentType, imdbId))
+    var localized by remember(resolver, contentId, contentType, imdbId, logo) {
+        mutableStateOf(resolver.cached(contentId, contentType, imdbId, logo))
     }
-    LaunchedEffect(resolver, contentId, contentType, imdbId) {
+    LaunchedEffect(resolver, contentId, contentType, imdbId, logo) {
         if (localized == null) {
             delay(140) // avoid unnecessary work for cards rapidly scrolled past
-            localized = resolver.resolve(contentId, contentType, imdbId)
+            localized = resolver.resolve(contentId, contentType, imdbId, logo)
         }
     }
     return localized ?: original
 }
+
+@Composable
+fun rememberArabicLogoUrl(contentId: String, contentType: String, original: String?): String? =
+    rememberArabicPosterUrl(contentId, contentType, original, logo = true)

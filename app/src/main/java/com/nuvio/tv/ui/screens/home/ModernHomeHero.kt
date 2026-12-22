@@ -708,8 +708,9 @@ private fun HeroTitleContent(
     val logoMaxWidthPx = remember(density) { with(density) { 220.dp.roundToPx() } }
     val logoHeightPx = remember(density) { with(density) { 100.dp.roundToPx() } }
 
-    val logoModel = remember(context, preview.logo, logoMaxWidthPx, logoHeightPx) {
-        preview.logo?.let {
+    val localizedLogo = com.nuvio.tv.ui.components.rememberArabicLogoUrl(preview.artworkContentId.orEmpty(), preview.artworkContentType.orEmpty(), preview.logo)
+    val logoModel = remember(context, localizedLogo, logoMaxWidthPx, logoHeightPx) {
+        localizedLogo?.let {
             ImageRequest.Builder(context)
                 .data(it)
                 .crossfade(true)
@@ -742,8 +743,8 @@ private fun HeroTitleContent(
         modifier = if (highlighterEnabled) Modifier.recompositionHighlighter() else Modifier,
         verticalArrangement = Arrangement.spacedBy(titleSpacing)
     ) {
-        var logoLoadFailed by remember(preview.logo) { mutableStateOf(false) }
-        val showLogo = !preview.logo.isNullOrBlank() && !logoLoadFailed
+        var logoLoadFailed by remember(localizedLogo) { mutableStateOf(false) }
+        val showLogo = !localizedLogo.isNullOrBlank() && !logoLoadFailed
         if (showLogo) {
             AsyncImage(
                 model = logoModel,

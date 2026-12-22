@@ -770,6 +770,8 @@ fun ModernHomeContent(
                     val enrichedItem = activeItemId?.let { enrichedPreviews.value[it] }
                     val enrichedHero = if (enrichedItem != null) {
                         HeroPreview(
+                            artworkContentId = enrichedItem.id,
+                            artworkContentType = enrichedItem.apiType,
                             title = enrichedItem.name,
                             logo = enrichedItem.logo,
                             description = enrichedItem.description,

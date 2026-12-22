@@ -68,7 +68,9 @@ data class HeroPreview(
      *  even after navigation away and back. */
     val frozenBackdropUrl: String? = null,
     /** Same idea for the logo URL. */
-    val frozenLogoUrl: String? = null
+    val frozenLogoUrl: String? = null,
+    val artworkContentId: String? = null,
+    val artworkContentType: String? = null
 )
 
 @Immutable
@@ -557,6 +559,8 @@ internal fun buildCatalogItem(
         ?: currentLogo
 
     val heroPreview = HeroPreview(
+        artworkContentId = item.id,
+        artworkContentType = item.apiType,
         title = item.name,
         logo = item.logo,
         description = item.description,

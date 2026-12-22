@@ -1361,8 +1361,16 @@ class TmdbMetadataService(
                     person.biography
                 }?.takeIf { it.isNotBlank() }
 
+                val arabicAlias = if (normalizedLanguage.startsWith("ar")) {
+                    person.alsoKnownAs.orEmpty().firstOrNull { alias ->
+                        val letters = alias.filter { it.isLetter() }
+                        letters.isNotEmpty() && letters.all { it in '\u0600'..'\u06ff' }
+                    }
+                } else null
                 val resolvedPersonName = resolveDisplayLabel(
-                    localized = person.name,
+                    localized = person.name?.takeIf { name ->
+                        !normalizedLanguage.startsWith("ar") || name.any { it in '\u0600'..'\u06ff' && it.isLetter() }
+                    } ?: arabicAlias ?: person.name,
                     original = person.originalName,
                     fallbackEnglish = englishPerson?.name,
                     preferredLanguage = normalizedLanguage

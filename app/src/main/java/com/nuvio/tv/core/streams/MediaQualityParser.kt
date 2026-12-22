@@ -17,7 +17,7 @@ internal object MediaQualityParser {
                     val height = match.groupValues[2].toIntOrNull() ?: return@mapNotNull null
                     height.takeIf { width in 100..16384 && it in 100..8640 }
                 }.firstOrNull()
-                ?: if (fourK.containsMatchIn(text)) 2160 else null
+                ?: if (fourK.containsMatchIn(text)) 2160 else if (Regex("""(?i)(?<![\p{L}\d])8k(?![\p{L}\d])""").containsMatchIn(text)) 4320 else null
         }
 
     /** Use explicit resolution from HTTP file names, not file size or bitrate. */
@@ -40,6 +40,20 @@ internal object MediaQualityParser {
             .mapNotNull { hlsResolution.find(it.substringAfter(':'))?.groupValues?.get(2)?.toIntOrNull() }
             .filter { it in 100..8640 }.maxOrNull() ?: return null
         return MediaQuality(height, adaptive = true)
+    }
+
+    fun dash(data: ByteArray): MediaQuality? {
+        val text = data.toString(Charsets.UTF_8)
+        if (!Regex("""<MPD(?:\s|>)""").containsMatchIn(text) || !text.contains("</MPD>")) return null
+        val tag = Regex("""<(?:Representation|AdaptationSet)\s+[^>]*>""")
+        val height = Regex("""\bheight\s*=\s*["'](\d{2,5})["']""")
+        val width = Regex("""\bwidth\s*=\s*["'](\d{2,5})["']""")
+        val maximum = tag.findAll(text).mapNotNull { match ->
+            val w = width.find(match.value)?.groupValues?.get(1)?.toIntOrNull() ?: return@mapNotNull null
+            val h = height.find(match.value)?.groupValues?.get(1)?.toIntOrNull() ?: return@mapNotNull null
+            h.takeIf { w in 100..16384 && it in 100..8640 }
+        }.maxOrNull() ?: return null
+        return MediaQuality(maximum, adaptive = true)
     }
 
     private fun uint(data: ByteArray, at: Int, length: Int): Long {
