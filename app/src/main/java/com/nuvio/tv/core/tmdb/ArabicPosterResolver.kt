@@ -61,19 +61,20 @@ class ArabicPosterResolver @Inject constructor(
     private val network = Semaphore(3)
     private val locks = Array(64) { Mutex() }
 
-    private fun key(id: String, type: String, imdbId: String?) = "$type:$id:${imdbId.orEmpty()}"
+    private fun key(id: String, type: String, imdbId: String?): String? =
+        arabicPosterLookupId(id, imdbId)?.let { "$type:$it" }
     private fun entry(key: String): Result? = synchronized(cache) {
         cache[key]?.takeIf { it.until > SystemClock.elapsedRealtime() }
     }
 
     fun cached(id: String, type: String, imdbId: String?, logo: Boolean = false): String? =
-        arabicPosterMediaType(type)?.let { entry(key(id, it, imdbId))?.url(logo) }
+        arabicPosterMediaType(type)?.let { mediaType -> key(id, mediaType, imdbId)?.let { entry(it)?.url(logo) } }
 
     suspend fun resolve(id: String, type: String, imdbId: String?, logo: Boolean = false): String? {
         val mediaType = arabicPosterMediaType(type) ?: return null
         val lookupId = arabicPosterLookupId(id, imdbId) ?: return null
         if (BuildConfig.TMDB_API_KEY.isBlank()) return null
-        val requestKey = key(id, mediaType, imdbId)
+        val requestKey = key(id, mediaType, imdbId) ?: return null
         entry(requestKey)?.let { return it.url(logo) }
         return withContext(Dispatchers.IO) {
             // Reuse the same request for rows showing the same item.

@@ -23,6 +23,13 @@ class MediaQualityParserTest {
         assertNull(MediaQualityParser.reportedHeight("Episode 1080", "HD", "1.5 GB"))
     }
 
+    @Test fun explicitFullHdWithoutGuessingGenericHd() {
+        assertEquals(1080, MediaQualityParser.reportedHeight("Full HD"))
+        assertEquals(1080, MediaQualityParser.reportedHeight("FHD"))
+        assertNull(MediaQualityParser.reportedHeight("HD"))
+        assertNull(MediaQualityParser.reportedHeight("FHDTV"))
+    }
+
     @Test fun contentDispositionUsesActualFileName() {
         assertEquals(1080, MediaQualityParser.contentDispositionHeight(
             "attachment; filename=\"Episode [1080p].mkv\""))

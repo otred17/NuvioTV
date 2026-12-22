@@ -61,13 +61,6 @@ class TorrentService @Inject constructor(
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    init {
-        scope.launch {
-            if (engine == null) {
-                refreshCacheStateFromDisk()
-            }
-        }
-    }
     private val lifecycleLock = Any()
     private val startMutex = Mutex()
     private var statsJob: Job? = null
@@ -82,6 +75,14 @@ class TorrentService @Inject constructor(
     private var engine: NuvioEngine? = null
     private var engineConfigurationKey: EngineConfigurationKey? = null
     private val knownTorrentIds = mutableSetOf<String>()
+
+    init {
+        scope.launch {
+            if (engine == null) {
+                refreshCacheStateFromDisk()
+            }
+        }
+    }
 
     suspend fun startStream(
         infoHash: String,
@@ -232,16 +233,18 @@ class TorrentService @Inject constructor(
     }
 
     private fun scheduleStop(shutdownEngine: Boolean) {
-        val detached = detachActiveStream()
-        val previousCleanup = cleanupJob
-        cleanupJob = scope.launch {
-            previousCleanup?.join()
-            cleanupDetachedStream(detached, shutdownEngine)
+        synchronized(lifecycleLock) {
+            val detached = detachActiveStream()
+            val previousCleanup = cleanupJob
+            cleanupJob = scope.launch {
+                previousCleanup?.join()
+                cleanupDetachedStream(detached, shutdownEngine)
+            }
         }
     }
 
     private suspend fun stopStreamNow(shutdownEngine: Boolean) {
-        cleanupJob?.join()
+        synchronized(lifecycleLock) { cleanupJob }?.join()
         cleanupDetachedStream(detachActiveStream(), shutdownEngine)
     }
 

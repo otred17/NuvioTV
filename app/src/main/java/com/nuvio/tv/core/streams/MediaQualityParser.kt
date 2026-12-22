@@ -9,6 +9,7 @@ internal object MediaQualityParser {
     private val fourK = Regex("""(?i)(?<![\p{L}\d])4k(?![\p{L}\d])""")
     private val eightK = Regex("""(?i)(?<![\p{L}\d])8k(?![\p{L}\d])""")
     private val dimensions = Regex("""(?i)(?<![\p{L}\d])(\d{3,5})[x×](\d{3,4})(?![\p{L}\d])""")
+    private val fullHd = Regex("""(?i)(?<![\p{L}\d])(?:FHD|FULL[ ._-]?HD)(?![\p{L}\d])""")
     fun reportedHeight(vararg values: String?): Int? =
         values.firstNotNullOfOrNull { value ->
             val text = value.orEmpty().take(4096)
@@ -18,7 +19,7 @@ internal object MediaQualityParser {
                     val height = match.groupValues[2].toIntOrNull() ?: return@mapNotNull null
                     height.takeIf { width in 100..16384 && it in 100..8640 }
                 }.firstOrNull()
-                ?: if (fourK.containsMatchIn(text)) 2160 else if (eightK.containsMatchIn(text)) 4320 else null
+                ?: if (fourK.containsMatchIn(text)) 2160 else if (eightK.containsMatchIn(text)) 4320 else if (fullHd.containsMatchIn(text)) 1080 else null
         }
 
     /** Use explicit resolution from HTTP file names, not file size or bitrate. */

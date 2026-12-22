@@ -97,6 +97,9 @@ class PlayerSubtitleUtilsMimeTest {
 
     @Test
     fun normalizeLanguageCode_mapsEnglishLanguageNames() {
+        assertEquals("ar", PlayerSubtitleUtils.normalizeLanguageCode("العربية"))
+        assertEquals("ar", PlayerSubtitleUtils.normalizeLanguageCode("عربي"))
+        assertEquals("ar", PlayerSubtitleUtils.normalizeLanguageCode("ara"))
         assertEquals("tr", PlayerSubtitleUtils.normalizeLanguageCode("TURKISH"))
         assertEquals("no", PlayerSubtitleUtils.normalizeLanguageCode("Norwegian"))
         assertEquals("pl", PlayerSubtitleUtils.normalizeLanguageCode("POLISH"))

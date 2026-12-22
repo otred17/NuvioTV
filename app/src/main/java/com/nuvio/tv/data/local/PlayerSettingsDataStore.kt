@@ -32,6 +32,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import com.nuvio.tv.ui.util.languageCodeToName
 import android.content.Context
+import com.nuvio.tv.core.util.withAppLocale
 import dagger.hilt.android.qualifiers.ApplicationContext
 import com.nuvio.tv.ui.screens.player.NuvioExoPlayerPerformanceHelper
 import com.nuvio.tv.ui.screens.settings.MemoryBudget
@@ -1760,6 +1761,7 @@ class PlayerSettingsDataStore @Inject constructor(
             "pt-pt", "pt_pt", "por" -> "pt"
             "forced", "force", "forc" -> SUBTITLE_LANGUAGE_FORCED
             "iw", "heb", "hbo" -> "he"
+            "ara", "arabic", "العربية", "عربي" -> "ar"
             "zh-cn", "zh_cn" -> "zh-CN"
             "zh-tw", "zh_tw" -> "zh-TW"
             "en-au", "en_au" -> "en-AU"
@@ -1785,11 +1787,12 @@ class PlayerSettingsDataStore @Inject constructor(
     )
 
     private fun resolveDeviceSubtitleLanguage(): String {
+        val configuration = context.withAppLocale().resources.configuration
         val locale = if (android.os.Build.VERSION.SDK_INT >= 24) {
-            android.content.res.Resources.getSystem().configuration.locales[0]
+            configuration.locales[0]
         } else {
             @Suppress("DEPRECATION")
-            android.content.res.Resources.getSystem().configuration.locale
+            configuration.locale
         }
         
         val rawLanguage = locale?.language.orEmpty()

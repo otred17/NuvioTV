@@ -252,7 +252,13 @@ fun rememberTranslatedDescription(text: String): String {
     if (!isEnabled || !AutoTranslator.isTranslatable(text)) return text
     var displayed by remember(text, isEnabled) { mutableStateOf(AutoTranslator.cached(text) ?: text) }
     LaunchedEffect(text, isEnabled) {
-        displayed = AutoTranslator.translateToArabic(text)
+        displayed = try {
+            AutoTranslator.translateToArabic(text)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            text
+        }
     }
     return displayed
 }

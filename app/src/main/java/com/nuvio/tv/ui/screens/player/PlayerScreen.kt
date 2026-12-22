@@ -224,7 +224,7 @@ fun PlayerScreen(
     onOpenPartyMedia: (PartyMedia) -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsState()
-    val localizedLogo = com.nuvio.tv.ui.components.rememberArabicLogoUrl(uiState.currentVideoId.orEmpty(), uiState.contentType.orEmpty(), uiState.logo)
+    val localizedLogo = com.nuvio.tv.ui.components.rememberArabicLogoUrl(viewModel.controller.contentId ?: uiState.currentVideoId.orEmpty(), uiState.contentType.orEmpty(), uiState.logo)
     val playerBadges = rememberPlayerBadges(viewModel, uiState)
     val partyState by viewModel.party.state.collectAsState()
     val partyPlayback by viewModel.party.playback.collectAsState()

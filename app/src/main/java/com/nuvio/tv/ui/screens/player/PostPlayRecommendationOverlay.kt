@@ -532,12 +532,16 @@ private fun PostPlayRecommendationSummary(
             contentKey = { it.id },
             label = "postPlayRecommendationTitle"
         ) { displayedRecommendation ->
-            var logoLoadFailed by remember(displayedRecommendation.logo) { mutableStateOf(false) }
-            val showLogo = !displayedRecommendation.logo.isNullOrBlank() && !logoLoadFailed
+            val localizedLogo = com.nuvio.tv.ui.components.rememberArabicLogoUrl(
+                displayedRecommendation.tmdbId?.toIntOrNull()?.takeIf { it > 0 }?.let { "tmdb:$it" }
+                    ?: displayedRecommendation.id, displayedRecommendation.contentType, displayedRecommendation.logo
+            )
+            var logoLoadFailed by remember(localizedLogo) { mutableStateOf(false) }
+            val showLogo = !localizedLogo.isNullOrBlank() && !logoLoadFailed
             if (showLogo) {
-                val logoRequest = remember(context, displayedRecommendation.logo) {
+                val logoRequest = remember(context, localizedLogo) {
                     ImageRequest.Builder(context)
-                        .data(displayedRecommendation.logo)
+                        .data(localizedLogo)
                         .crossfade(true)
                         .build()
                 }

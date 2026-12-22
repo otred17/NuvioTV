@@ -9,6 +9,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 private const val TAG = "PlayerTorrent"
 
@@ -37,7 +38,9 @@ internal suspend fun PlayerRuntimeController.startTorrentStream(
     }
 
     val effectiveFilename = filename ?: currentFilename
-    return torrentService.startStream(infoHash, fileIdx, effectiveFilename, trackers)
+    return withTimeoutOrNull(75_000L) {
+        torrentService.startStream(infoHash, fileIdx, effectiveFilename, trackers)
+    } ?: throw IllegalStateException(context.getString(R.string.player_torrent_start_timeout))
 }
 
 internal fun PlayerRuntimeController.stopTorrentStream() {
@@ -212,6 +215,9 @@ internal fun PlayerRuntimeController.launchTorrentSourceStream(
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "Failed to start torrent stream", e)
+            torrentStateObserverJob?.cancel()
+            torrentStateObserverJob = null
+            torrentService.stopStream()
             _uiState.update {
                 it.copy(
                     error = context.getString(

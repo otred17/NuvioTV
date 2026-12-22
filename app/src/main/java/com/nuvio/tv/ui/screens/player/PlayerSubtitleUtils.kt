@@ -27,6 +27,7 @@ object PlayerSubtitleUtils {
     private fun computeNormalizedLanguageCode(lang: String): String {
         val code = lang.trim().lowercase()
         if (code.isBlank()) return ""
+        if (code in setOf("العربية", "عربي", "عربية")) return "ar"
 
         val normalizedCode = code.replace('_', '-')
         val tokenized = normalizedCode

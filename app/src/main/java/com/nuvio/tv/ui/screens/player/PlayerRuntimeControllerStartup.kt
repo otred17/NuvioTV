@@ -73,6 +73,9 @@ internal fun PlayerRuntimeController.startInitialPlaybackIfNeeded() {
                 throw e
             } catch (e: Exception) {
                 Log.e("PlayerStartup", "Failed to start torrent", e)
+                torrentStateObserverJob?.cancel()
+                torrentStateObserverJob = null
+                torrentService.stopStream()
                 _uiState.update {
                     it.copy(
                         error = context.getString(

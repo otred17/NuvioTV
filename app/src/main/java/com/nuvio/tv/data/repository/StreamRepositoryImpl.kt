@@ -454,7 +454,9 @@ class StreamRepositoryImpl @Inject constructor(
                     }
                 }
 
-                // Emit results as they arrive
+                // Emit the first result immediately; identical callbacks must not
+                // rebuild the full TV source list or interrupt focus.
+                var lastPublished: List<AddonStreams>? = null
                 for (result in resultChannel) {
                     when (result) {
                         is StreamSourceUpdate.Addon -> {
@@ -469,7 +471,11 @@ class StreamRepositoryImpl @Inject constructor(
                         val existing = groups[group.addonName]
                         groups[group.addonName] = existing?.copy(streams = existing.streams + group.streams) ?: group
                     }
-                    emit(NetworkResult.Success(groups.values.toList()))
+                    val snapshot = groups.values.toList()
+                    if (snapshot != lastPublished) {
+                        lastPublished = snapshot
+                        emit(NetworkResult.Success(snapshot))
+                    }
                 }
             }
 

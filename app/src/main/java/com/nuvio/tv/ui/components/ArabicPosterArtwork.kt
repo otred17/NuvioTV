@@ -14,6 +14,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.CancellationException
 
 @EntryPoint
 @InstallIn(SingletonComponent::class)
@@ -50,7 +51,13 @@ fun rememberArabicPosterUrl(
     LaunchedEffect(resolver, contentId, contentType, imdbId, logo) {
         if (localized == null) {
             delay(140) // avoid unnecessary work for cards rapidly scrolled past
-            localized = resolver.resolve(contentId, contentType, imdbId, logo)
+            localized = try {
+                resolver.resolve(contentId, contentType, imdbId, logo)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
         }
     }
     return localized ?: original
