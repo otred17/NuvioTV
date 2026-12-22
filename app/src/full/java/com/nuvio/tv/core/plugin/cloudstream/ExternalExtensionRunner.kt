@@ -23,11 +23,6 @@ import com.nuvio.tv.core.plugin.TestDiagnostics
 import com.nuvio.tv.domain.model.LocalScraperResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.channelFlow
-import kotlinx.coroutines.flow.firstOrNull
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
@@ -42,6 +37,9 @@ private const val LOADLINKS_TIMEOUT_MS = 60_000L
 private const val SEARCH_TIMEOUT_MS = 20_000L
 private const val LOAD_TIMEOUT_MS = 25_000L
 private const val MAX_ALT_TITLES = 8
+private const val MAX_PROVIDER_LINKS = 150
+private const val MAX_PROVIDER_SUBTITLES = 200
+private const val SEARCH_BUDGET_MS = 45_000L
 
 /**
  * Executes external DEX extensions by bridging between NuvioTV's TMDB ID-based system
@@ -271,27 +269,35 @@ class ExternalExtensionRunner @Inject constructor(
         // (returning null locally) rather than propagating cancellation out and
         // discarding the already-collected link set. This is the cancellation-scope
         // trick that lets us return partial results from mega-aggregators.
-        val completed = withTimeoutOrNull(LOADLINKS_TIMEOUT_MS) {
-            try {
-                api.loadLinks(
-                    data = data,
-                    isCasting = false,
-                    subtitleCallback = { subtitles.add(it) },
-                    callback = { link -> collectAndPublishLink(link, links, subtitles, acceptingLinks, api.name, onPartial) }
-                )
-                true
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, "TmdbProvider ${api.name} loadLinks threw: ${e.javaClass.simpleName} (${links.size} links collected)")
-                false
-            } catch (e: Error) {
-                val missing = extractMissingClass(e)
-                Log.w(TAG, "TmdbProvider ${api.name} loadLinks error: ${missing ?: e.message} (${links.size} links collected)")
-                false
+        val completed = try {
+            withTimeoutOrNull(LOADLINKS_TIMEOUT_MS) {
+                try {
+                    api.loadLinks(
+                        data = data,
+                        isCasting = false,
+                        subtitleCallback = { file ->
+                            synchronized(subtitles) {
+                                if (acceptingLinks.get() && subtitles.size < MAX_PROVIDER_SUBTITLES &&
+                                    subtitles.none { it.url == file.url && it.lang == file.lang }) subtitles.add(file)
+                            }
+                        },
+                        callback = { link -> collectAndPublishLink(link, links, subtitles, acceptingLinks, api.name, onPartial) }
+                    )
+                    true
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "TmdbProvider ${api.name} loadLinks threw: ${e.javaClass.simpleName} (${links.size} links collected)")
+                    false
+                } catch (e: Error) {
+                    val missing = extractMissingClass(e)
+                    Log.w(TAG, "TmdbProvider ${api.name} loadLinks error: ${missing ?: e.message} (${links.size} links collected)")
+                    false
+                }
             }
+        } finally {
+            synchronized(links) { acceptingLinks.set(false) }
         }
-        synchronized(links) { acceptingLinks.set(false) }
         if (completed == null) {
             Log.w(TAG, "TmdbProvider ${api.name} loadLinks timed out at ${LOADLINKS_TIMEOUT_MS}ms (${links.size} links collected so far)")
         }
@@ -390,59 +396,67 @@ class ExternalExtensionRunner @Inject constructor(
             return null
         }
 
-        val first = trySearch(api, primary)
-        var matched = resolve(first, limit = 2)
-        if (matched == null && !first.hostUnreachable && !first.unsupported && loadAttempts < 8) {
-            val queries = buildList {
-                if (!movie && requestedSeason != null && requestedSeason > 1) {
-                    add("$primary Season $requestedSeason")
-                    titles.firstOrNull { it.any { char -> char in '\u0600'..'\u06FF' } }?.let {
-                        add("$it الموسم $requestedSeason")
+        val data = withTimeoutOrNull(SEARCH_BUDGET_MS) {
+            val first = trySearch(api, primary)
+            var matched = resolve(first, limit = 2)
+            if (matched == null && !first.hostUnreachable && !first.unsupported && loadAttempts < 8) {
+                val queries = buildList {
+                    if (!movie && requestedSeason != null && requestedSeason > 1) {
+                        add("$primary Season $requestedSeason")
+                        titles.firstOrNull { it.any { char -> char in '\u0600'..'\u06FF' } }?.let {
+                            add("$it الموسم $requestedSeason")
+                        }
+                        catalog.seasons.firstOrNull { it.number == requestedSeason }?.name
+                            ?.takeIf { it.isNotBlank() }?.let { add("$primary $it") }
                     }
-                    catalog.seasons.firstOrNull { it.number == requestedSeason }?.name
-                        ?.takeIf { it.isNotBlank() }?.let { add("$primary $it") }
+                    addAll(titles.drop(1))
+                    val simplified = primary.replace(Regex("[:\\-–—]"), " ").replace(Regex("\\s+"), " ").trim()
+                    if (simplified != primary) add(simplified)
+                }.distinctBy { it.lowercase(java.util.Locale.ROOT) }
+                    .filterNot { it.equals(primary, ignoreCase = true) }.take(MAX_ALT_TITLES + 3)
+                // MainAPI objects are third-party mutable instances, not guaranteed thread-safe.
+                for (query in queries) {
+                    val outcome = trySearch(api, query)
+                    if (outcome.hostUnreachable || outcome.unsupported) break
+                    matched = resolve(outcome)
+                    if (matched != null || loadAttempts >= 8) break
                 }
-                addAll(titles.drop(1))
-                val simplified = primary.replace(Regex("[:\\-–—]"), " ").replace(Regex("\\s+"), " ").trim()
-                if (simplified != primary) add(simplified)
-            }.distinctBy { it.lowercase(java.util.Locale.ROOT) }
-                .filterNot { it.equals(primary, ignoreCase = true) }.take(MAX_ALT_TITLES + 3)
-            val slots = Semaphore(3)
-            channelFlow {
-                queries.forEach { query ->
-                    launch { slots.withPermit { send(trySearch(api, query)) } }
-                }
-            }.firstOrNull {
-                matched = resolve(it)
-                matched != null || loadAttempts >= 8
             }
-        }
-        val data = matched ?: return emptyList()
+            matched
+        } ?: return emptyList()
 
         val links = java.util.Collections.synchronizedList(mutableListOf<ExtractorLink>())
         val subtitles = java.util.Collections.synchronizedList(mutableListOf<SubtitleFile>())
         val acceptingLinks = java.util.concurrent.atomic.AtomicBoolean(true)
 
-        val success = withTimeoutOrNull(LOADLINKS_TIMEOUT_MS) {
-            try {
-                api.loadLinks(
-                    data = data,
-                    isCasting = false,
-                    subtitleCallback = { subtitles.add(it) },
-                    callback = { link -> collectAndPublishLink(link, links, subtitles, acceptingLinks, api.name, onPartial) }
-                )
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.e(TAG, "SearchBased ${api.name} loadLinks threw: ${e.javaClass.simpleName}: ${e.message}", e)
-                false
-            } catch (e: Error) {
-                val missing = extractMissingClass(e)
-                Log.e(TAG, "SearchBased ${api.name} loadLinks error: ${missing ?: e.message}", e)
-                false
+        val success = try {
+            withTimeoutOrNull(LOADLINKS_TIMEOUT_MS) {
+                try {
+                    api.loadLinks(
+                        data = data,
+                        isCasting = false,
+                        subtitleCallback = { file ->
+                            synchronized(subtitles) {
+                                if (acceptingLinks.get() && subtitles.size < MAX_PROVIDER_SUBTITLES &&
+                                    subtitles.none { it.url == file.url && it.lang == file.lang }) subtitles.add(file)
+                            }
+                        },
+                        callback = { link -> collectAndPublishLink(link, links, subtitles, acceptingLinks, api.name, onPartial) }
+                    )
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.e(TAG, "SearchBased ${api.name} loadLinks threw: ${e.javaClass.simpleName}: ${e.message}", e)
+                    false
+                } catch (e: Error) {
+                    val missing = extractMissingClass(e)
+                    Log.e(TAG, "SearchBased ${api.name} loadLinks error: ${missing ?: e.message}", e)
+                    false
+                }
             }
+        } finally {
+            synchronized(links) { acceptingLinks.set(false) }
         }
-        synchronized(links) { acceptingLinks.set(false) }
         if (success == null) {
             Log.w(TAG, "SearchBased ${api.name} loadLinks timed out at ${LOADLINKS_TIMEOUT_MS}ms (${links.size} links collected so far)")
         }
@@ -548,8 +562,8 @@ class ExternalExtensionRunner @Inject constructor(
 
     /**
      * Many CloudStream extractors invoke callbacks while other hosts are still
-     * resolving. Publish each new valid URL now; the final snapshot refreshes
-     * its subtitle list. Do not hold a network or coroutine lock in callbacks.
+     * resolving. Publish the first valid link only, then one final snapshot.
+     * This bounds UI churn and avoids repeatedly copying subtitle payloads.
      */
     private fun collectAndPublishLink(
         link: ExtractorLink,
@@ -561,10 +575,18 @@ class ExternalExtensionRunner @Inject constructor(
     ) {
         if (listOf(link).filterValid().isEmpty()) return
         synchronized(links) {
-            if (!acceptingLinks.get() || links.any { it.url == link.url }) return
+            if (!acceptingLinks.get() || links.size >= MAX_PROVIDER_LINKS || links.any { it.url == link.url }) return
             links.add(link)
-            val knownSubtitles = synchronized(subtitles) { subtitles.toList() }.toDomainSubtitles(provider)
-            onPartial(listOf(link.toLocalScraperResult(provider, knownSubtitles)))
+            if (links.size == 1) {
+                try {
+                    val knownSubtitles = synchronized(subtitles) { subtitles.toList() }.toDomainSubtitles(provider)
+                    onPartial(listOf(link.toLocalScraperResult(provider, knownSubtitles)))
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (e: Exception) {
+                    Log.w(TAG, "Early link presentation failed: ${e.javaClass.simpleName}")
+                }
+            }
         }
     }
 

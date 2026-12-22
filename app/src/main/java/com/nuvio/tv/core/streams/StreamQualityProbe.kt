@@ -2,8 +2,6 @@ package com.nuvio.tv.core.streams
 
 import android.os.SystemClock
 import com.nuvio.tv.domain.model.Stream
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
@@ -34,11 +32,10 @@ import kotlin.coroutines.resume
  * No player, debrid resolver, torrent, or full media downloads are started.
  */
 internal object StreamQualityProbe {
-    val revision = MutableStateFlow(0L)
     private const val LIMIT = 256 * 1024
     private const val TAIL_LIMIT = 512 * 1024
     private const val REDIRECT_LIMIT = 2
-    private val slots = Semaphore(2)
+    private val slots = Semaphore(1)
     private val locks = Array(32) { Mutex() }
     private val client = OkHttpClient.Builder()
         .dns(object : Dns {
@@ -138,7 +135,6 @@ internal object StreamQualityProbe {
             synchronized(cache) {
                 cache[key] = CacheEntry(quality, SystemClock.elapsedRealtime() + if (quality == null) 60_000L else 900_000L)
             }
-            if (quality != null) revision.update { it + 1 }
             quality
         }
     }

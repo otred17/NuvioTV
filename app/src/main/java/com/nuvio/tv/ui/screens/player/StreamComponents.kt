@@ -80,6 +80,7 @@ import com.nuvio.tv.R
 @Composable
 internal fun StreamItem(
     stream: Stream,
+    allowQualityProbe: Boolean = false,
     focusRequester: FocusRequester? = null,
     requestInitialFocus: Boolean = true,
     isCurrentStream: Boolean = false,
@@ -93,7 +94,7 @@ internal fun StreamItem(
     val context = LocalContext.current
     val density = LocalDensity.current
     val unknownStreamLabel = stringResource(R.string.stream_unknown)
-    val streamName = rememberStreamDisplayNameWithQuality(stream, unknownStreamLabel)
+    val streamName = rememberStreamDisplayNameWithQuality(stream, unknownStreamLabel, allowQualityProbe)
     val streamDescription = remember(stream) { stream.getDisplayDescription() }
     val hasBadges = stream.badges.isNotEmpty() || (showFileSizeBadges && stream.behaviorHints?.videoSize != null)
     // Pre-upscale: decode at 2× target pixels so the hardware compositor

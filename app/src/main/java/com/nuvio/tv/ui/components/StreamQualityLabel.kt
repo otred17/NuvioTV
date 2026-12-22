@@ -6,6 +6,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
 import com.nuvio.tv.R
+import com.nuvio.tv.core.streams.MediaQuality
 import com.nuvio.tv.core.streams.reportedStreamHeight
 import com.nuvio.tv.core.streams.StreamQualityProbe
 import com.nuvio.tv.core.streams.qualityDisplayName
@@ -13,10 +14,12 @@ import com.nuvio.tv.domain.model.Stream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.CancellationException
 
 /** Only changes the existing label; never changes list identity, ranking or playback. */
 @Composable
-internal fun rememberStreamDisplayNameWithQuality(stream: Stream, fallback: String): String {
+internal fun rememberStreamDisplayNameWithQuality(stream: Stream, fallback: String, allowProbe: Boolean = false): String {
     val base = remember(stream, fallback) { stream.getDisplayNameOrNull() ?: fallback }
     val unknown = stringResource(R.string.stream_quality_unknown)
     val reported = remember(stream) {
@@ -24,13 +27,19 @@ internal fun rememberStreamDisplayNameWithQuality(stream: Stream, fallback: Stri
     }
     // Final plugin callbacks may update subtitle metadata; keep the quality job
     // alive when the URL and request headers are unchanged.
-    val probeIdentity = remember(stream) { StreamQualityProbe.identity(stream) }
-    val cached = remember(probeIdentity, reported) { if (reported == null) StreamQualityProbe.cached(stream) else null }
-    val measured by produceState(cached, probeIdentity, reported) {
-        value = cached
-        if (reported == null && value == null && probeIdentity != null) {
-            delay(250) // rapidly scrolled-off rows do not start network requests
-            value = withContext(Dispatchers.IO) { StreamQualityProbe.detect(stream) }
+    val measured by produceState<MediaQuality?>(null, stream.url, stream.behaviorHints?.proxyHeaders?.request, reported, allowProbe) {
+        value = null
+        if (reported == null && allowProbe) {
+            delay(750) // don't start probes while searching or during rapid scrolling
+            value = try {
+                withTimeoutOrNull(12_000L) {
+                    withContext(Dispatchers.IO) { StreamQualityProbe.detect(stream) }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
         }
     }
     val label = reported?.let { "${it}p" } ?: measured?.let {

@@ -21,6 +21,17 @@ class StreamQualityOrderingTest {
             sortStreamsByQuality(listOf(low, first, unknown, top, second)))
     }
 
+    @Test fun snapshotEvaluatesEachRankExactlyOnce() {
+        val items = (0 until 1000).toList()
+        val counts = IntArray(items.size)
+        val sorted = stableQualityOrder(items) { item ->
+            counts[item]++
+            item % 4
+        }
+        assertEquals(items.sortedByDescending { it % 4 }, sorted)
+        assertEquals(true, counts.all { it == 1 })
+    }
+
     @Test fun dashQualityUsesExplicitDimensions() {
         assertEquals(MediaQuality(1080, true), MediaQualityParser.dash(
             """<MPD><Representation width="1280" height="720"/><Representation width="1920" height="1080"/></MPD>""".toByteArray()

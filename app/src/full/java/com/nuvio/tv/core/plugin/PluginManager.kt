@@ -220,6 +220,7 @@ class PluginManager @Inject constructor(
     
     // Semaphore to limit concurrent scrapers
     private val scraperSemaphore = Semaphore(MAX_CONCURRENT_SCRAPERS)
+    private val externalDexSlots = Semaphore(3)
 
     
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -958,10 +959,14 @@ class PluginManager @Inject constructor(
         
         return coroutineScope {
             val candidate = async(start = CoroutineStart.LAZY) {
-                scraperSemaphore.withPermit {
-                    if (scraper.type == RepositoryType.EXTERNAL_DEX) {
-                        executeExternalDexScraper(scraper, tmdbId, mediaType, season, episode, onPartial)
-                    } else {
+                if (scraper.type == RepositoryType.EXTERNAL_DEX) {
+                    externalDexSlots.withPermit {
+                        scraperSemaphore.withPermit {
+                            executeExternalDexScraper(scraper, tmdbId, mediaType, season, episode, onPartial)
+                        }
+                    }
+                } else {
+                    scraperSemaphore.withPermit {
                         executeScraper(scraper, tmdbId, mediaType, season, episode)
                     }
                 }

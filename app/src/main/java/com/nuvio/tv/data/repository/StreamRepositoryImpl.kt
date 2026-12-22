@@ -294,7 +294,7 @@ class StreamRepositoryImpl @Inject constructor(
 
             coroutineScope {
                 // Channel to receive results as they complete
-                val resultChannel = Channel<StreamSourceUpdate>(Channel.UNLIMITED)
+                val resultChannel = Channel<StreamSourceUpdate>(16)
                 
                 // Track number of pending jobs
                 val totalJobs = streamAddons.size + 2 + serverSources.size

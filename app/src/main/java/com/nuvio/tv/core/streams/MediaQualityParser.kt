@@ -7,17 +7,18 @@ internal object MediaQualityParser {
     private val hlsResolution = Regex("""(?:^|,)\s*RESOLUTION=(\d{2,5})x(\d{2,5})(?:,|$)""", RegexOption.IGNORE_CASE)
     private val explicitResolution = Regex("""(?i)(?<![\p{L}\d])(4320|2160|1440|1080|900|800|720|576|540|480|360|240)p(?![\p{L}\d])""")
     private val fourK = Regex("""(?i)(?<![\p{L}\d])4k(?![\p{L}\d])""")
+    private val eightK = Regex("""(?i)(?<![\p{L}\d])8k(?![\p{L}\d])""")
     private val dimensions = Regex("""(?i)(?<![\p{L}\d])(\d{3,5})[x×](\d{3,4})(?![\p{L}\d])""")
     fun reportedHeight(vararg values: String?): Int? =
         values.firstNotNullOfOrNull { value ->
-            val text = value.orEmpty()
+            val text = value.orEmpty().take(4096)
             explicitResolution.find(text)?.groupValues?.get(1)?.toIntOrNull()
                 ?: dimensions.findAll(text).mapNotNull { match ->
                     val width = match.groupValues[1].toIntOrNull() ?: return@mapNotNull null
                     val height = match.groupValues[2].toIntOrNull() ?: return@mapNotNull null
                     height.takeIf { width in 100..16384 && it in 100..8640 }
                 }.firstOrNull()
-                ?: if (fourK.containsMatchIn(text)) 2160 else if (Regex("""(?i)(?<![\p{L}\d])8k(?![\p{L}\d])""").containsMatchIn(text)) 4320 else null
+                ?: if (fourK.containsMatchIn(text)) 2160 else if (eightK.containsMatchIn(text)) 4320 else null
         }
 
     /** Use explicit resolution from HTTP file names, not file size or bitrate. */
@@ -34,6 +35,8 @@ internal object MediaQualityParser {
     }
 
     fun hls(data: ByteArray): MediaQuality? {
+        val prefix = data.copyOfRange(0, minOf(data.size, 32)).toString(Charsets.UTF_8)
+        if (!prefix.trimStart('\uFEFF', ' ', '\n', '\r', '\t').startsWith("#EXTM3U")) return null
         val text = data.toString(Charsets.UTF_8).trimStart('\uFEFF', ' ', '\n', '\r')
         if (!text.startsWith("#EXTM3U")) return null
         val height = text.lineSequence().filter { it.startsWith("#EXT-X-STREAM-INF:") }
@@ -43,6 +46,9 @@ internal object MediaQualityParser {
     }
 
     fun dash(data: ByteArray): MediaQuality? {
+        val prefix = data.copyOfRange(0, minOf(data.size, 256)).toString(Charsets.UTF_8)
+            .trimStart('\uFEFF', ' ', '\n', '\r', '\t')
+        if (!prefix.startsWith("<MPD") && !prefix.startsWith("<?xml")) return null
         val text = data.toString(Charsets.UTF_8)
         if (!Regex("""<MPD(?:\s|>)""").containsMatchIn(text) || !text.contains("</MPD>")) return null
         val tag = Regex("""<(?:Representation|AdaptationSet)\s+[^>]*>""")

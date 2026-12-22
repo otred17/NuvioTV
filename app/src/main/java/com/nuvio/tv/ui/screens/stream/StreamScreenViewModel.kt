@@ -22,7 +22,6 @@ import com.nuvio.tv.core.tracking.TrackingMediaReference
 import com.nuvio.tv.core.tracking.TrackingScrobbleCoordinator
 import com.nuvio.tv.core.tracking.buildTrackingMediaReference
 import com.nuvio.tv.core.util.parseRuntimeMinutes
-import com.nuvio.tv.core.streams.StreamQualityProbe
 import com.nuvio.tv.core.streams.sortStreamsByQuality
 import com.nuvio.tv.core.streams.StreamBadgePresentation
 import com.nuvio.tv.core.streams.YouTubeStreamResolver
@@ -300,15 +299,6 @@ class StreamScreenViewModel @Inject constructor(
     }
 
     init {
-        viewModelScope.launch {
-            StreamQualityProbe.revision.drop(1).collect {
-                updateUiStateIfChanged { state ->
-                    val sorted = sortStreamsByQuality(streamFilterFullList)
-                    streamFilterFullList = sorted
-                    state.copy(filteredStreams = sorted.take(state.filteredStreams.size))
-                }
-            }
-        }
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             // Links kept by earlier versions still hold their indexer's API key: take it out.
             runCatching {

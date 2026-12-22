@@ -33,7 +33,7 @@ object AutoTranslator {
     private const val KEY_ENABLED = "enabled"
     private const val CACHE_PREFS = "nuvio_arabic_cache_v2"
     private const val MAX_CACHE = 1000
-    private const val MAX_DISK_CACHE = 12000
+    private const val MAX_DISK_CACHE = 2000
     private const val RETRY_AFTER_MS = 60_000L
 
     var enabled by mutableStateOf(true)
@@ -133,7 +133,7 @@ object AutoTranslator {
             val edit = prefs.edit()
             if (hash !in existing && existing.size >= MAX_DISK_CACHE) {
                 // Bound on-disk storage; evict a batch to avoid scanning it for every insert.
-                existing.keys.take(100).forEach { edit.remove(it) }
+                existing.keys.take(existing.size - MAX_DISK_CACHE + 100).forEach { edit.remove(it) }
             }
             edit.putString(hash, value).apply()
         }

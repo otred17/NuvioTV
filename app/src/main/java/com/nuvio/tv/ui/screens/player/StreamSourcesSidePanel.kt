@@ -498,6 +498,7 @@ internal fun StreamSourcesSidePanel(
                         }) { index, stream ->
                             StreamItem(
                                 stream = stream,
+                                allowQualityProbe = !uiState.isLoadingSourceStreams,
                                 focusRequester = if (index == 0) {
                                     streamsFocusRequester
                                 } else {

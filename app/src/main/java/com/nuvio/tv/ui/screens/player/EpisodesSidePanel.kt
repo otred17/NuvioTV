@@ -5,8 +5,6 @@
 
 package com.nuvio.tv.ui.screens.player
 
-import androidx.compose.runtime.collectAsState
-import com.nuvio.tv.core.streams.StreamQualityProbe
 import com.nuvio.tv.core.streams.sortStreamsByQuality
 
 import com.nuvio.tv.core.translate.rememberTranslatedDescription
@@ -187,8 +185,7 @@ private fun EpisodeStreamsView(
     onAddonFilterSelected: (String?) -> Unit,
     onStreamSelected: (Stream) -> Unit
 ) {
-    val qualityRevision by StreamQualityProbe.revision.collectAsState()
-    val sortedStreams = remember(uiState.episodeFilteredStreams, qualityRevision) {
+    val sortedStreams = remember(uiState.episodeFilteredStreams) {
         sortStreamsByQuality(uiState.episodeFilteredStreams)
     }
     val isRtl = isRtlLayout()
@@ -497,6 +494,7 @@ private fun EpisodeStreamsView(
                 }) { index, stream ->
                     StreamItem(
                         stream = stream,
+                        allowQualityProbe = !uiState.isLoadingEpisodeStreams,
                         focusRequester = streamFocusRequesters.getValue(streamKeys[index]),
                         showFileSizeBadges = uiState.showFileSizeBadges,
                         showAddonLogo = uiState.showAddonLogo,
