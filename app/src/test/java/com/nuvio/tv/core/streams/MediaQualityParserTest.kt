@@ -23,6 +23,18 @@ class MediaQualityParserTest {
         assertNull(MediaQualityParser.reportedHeight("Episode 1080", "HD", "1.5 GB"))
     }
 
+    @Test fun contentDispositionUsesActualFileName() {
+        assertEquals(1080, MediaQualityParser.contentDispositionHeight(
+            "attachment; filename=\"Episode [1080p].mkv\""))
+        assertEquals(720, MediaQualityParser.contentDispositionHeight(
+            "attachment; filename*=UTF-8''Episode%20%5B720p%5D.mp4"))
+        assertEquals(1080, MediaQualityParser.reportedHeight("video.1920x1080.mp4"))
+        assertEquals(360, MediaQualityParser.reportedHeight("file.640×360.mp4"))
+        assertNull(MediaQualityParser.contentDispositionHeight("attachment; filename=\"Episode 1080.mkv\""))
+        assertNull(MediaQualityParser.contentDispositionHeight("attachment; filename=\"Episode HD 300MB.mkv\""))
+        assertNull(MediaQualityParser.contentDispositionHeight("attachment; size=1080p"))
+    }
+
     private fun box(type: String, body: ByteArray): ByteArray =
         ByteBuffer.allocate(8 + body.size).putInt(8 + body.size)
             .put(type.toByteArray(Charsets.US_ASCII)).put(body).array()

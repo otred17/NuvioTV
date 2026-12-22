@@ -15,23 +15,19 @@ import com.lagradost.cloudstream3.SubtitleFile
 import com.lagradost.cloudstream3.TvSeriesLoadResponse
 import com.lagradost.cloudstream3.TvType
 import com.lagradost.cloudstream3.fixUrl
-import com.lagradost.cloudstream3.metaproviders.TmdbLink
 import com.lagradost.cloudstream3.metaproviders.TmdbProvider
-import com.lagradost.cloudstream3.utils.AppUtils.toJson
 import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.lagradost.cloudstream3.utils.ExtractorLinkType
 import com.lagradost.cloudstream3.utils.Qualities
-import com.lagradost.cloudstream3.app
 import com.nuvio.tv.core.plugin.TestDiagnostics
-import com.nuvio.tv.core.plugin.matchPluginEpisodeIndex
-import com.nuvio.tv.core.tmdb.TmdbMetadataService
-import com.nuvio.tv.core.tmdb.TmdbService
-import com.nuvio.tv.domain.model.ContentType
 import com.nuvio.tv.domain.model.LocalScraperResult
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
@@ -45,7 +41,6 @@ private const val EXECUTION_TIMEOUT_MS = 120_000L
 private const val LOADLINKS_TIMEOUT_MS = 60_000L
 private const val SEARCH_TIMEOUT_MS = 20_000L
 private const val LOAD_TIMEOUT_MS = 25_000L
-private const val MIN_TITLE_SIMILARITY = 0.5
 private const val MAX_ALT_TITLES = 8
 
 /**
@@ -58,15 +53,15 @@ private const val MAX_ALT_TITLES = 8
 class ExternalExtensionRunner @Inject constructor(
     private val extensionLoader: ExternalExtensionLoader,
     private val extractorRegistry: ExternalExtractorRegistry,
-    private val tmdbMetadataService: TmdbMetadataService,
-    private val tmdbService: TmdbService
+    private val identityLookup: CloudStreamIdentityLookup
 ) {
     suspend fun execute(
         scraperId: String,
         tmdbId: String,
         mediaType: String,
         season: Int?,
-        episode: Int?
+        episode: Int?,
+        onPartial: (List<LocalScraperResult>) -> Unit = {}
     ): List<LocalScraperResult> = withContext(Dispatchers.IO) {
         extensionLoader.ensureExtractorsLoaded(listOf(scraperId))
 
@@ -77,7 +72,9 @@ class ExternalExtensionRunner @Inject constructor(
         }
 
         try {
-            executeInternal(api, tmdbId, mediaType, season, episode)
+            executeInternal(api, tmdbId, mediaType, season, episode, onPartial)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e(TAG, "Extension ${api.name} failed: ${e.javaClass.simpleName}: ${e.message}", e)
             emptyList()
@@ -139,205 +136,23 @@ class ExternalExtensionRunner @Inject constructor(
     }
 
     private suspend fun executeTmdbProviderWithDiagnostics(
-        api: MainAPI,
-        tmdbId: String,
-        mediaType: String,
-        season: Int?,
-        episode: Int?,
+        api: MainAPI, tmdbId: String, mediaType: String, season: Int?, episode: Int?,
         diagnostics: TestDiagnostics
     ): List<LocalScraperResult> {
-        val tmdbIdInt = tmdbId.toIntOrNull()
-        val contentType = when (mediaType.lowercase()) {
-            "movie" -> ContentType.MOVIE
-            else -> ContentType.SERIES
+        diagnostics.addStep("Validating TMDB identity and episode S${season}E${episode}")
+        return executeTmdbProvider(api, tmdbId, mediaType, season, episode, {}).also {
+            diagnostics.addStep("Validated links: ${it.size}")
         }
-
-        diagnostics.addStep("Fetching TMDB metadata...")
-        val enrichment = tmdbMetadataService.fetchEnrichment(tmdbId, contentType)
-        val movieName = enrichment?.localizedTitle
-        diagnostics.addStep("TMDB title: ${movieName ?: "(null)"}")
-
-        val imdbId = if (tmdbIdInt != null) tmdbService.tmdbToImdb(tmdbIdInt, mediaType) else null
-        diagnostics.addStep("IMDB ID: ${imdbId ?: "(not found)"}")
-
-        val tmdbLink = TmdbLink(
-            imdbID = imdbId,
-            tmdbID = tmdbIdInt,
-            episode = episode,
-            season = season,
-            movieName = movieName
-        )
-        val data = tmdbLink.toJson()
-        diagnostics.addStep("TmdbLink JSON: ${data.take(120)}")
-
-        diagnostics.addStep("Calling loadLinks()...")
-        val links = mutableListOf<ExtractorLink>()
-        val subtitles = mutableListOf<SubtitleFile>()
-
-        // Instrument loadExtractor to log each call's result
-        data class ExtractorCall(val url: String, var matched: Boolean = false, var linkCount: Int = 0, var error: String? = null)
-        val extractorCalls = mutableListOf<ExtractorCall>()
-
-        val success = try {
-            api.loadLinks(
-                data = data,
-                isCasting = false,
-                subtitleCallback = { subtitles.add(it) },
-                callback = { links.add(it) }
-            )
-        } catch (e: Throwable) {
-            diagnostics.addStep("loadLinks THREW: ${e.javaClass.simpleName}: ${e.message?.take(120)}")
-            false
-        }
-
-        diagnostics.addStep("loadLinks returned: success=$success, ${links.size} links, ${subtitles.size} subs")
-
-        // Show missing extractor domains
-        val missing = extractorRegistry.getMissingExtractorDomains()
-        if (missing.isNotEmpty()) {
-            diagnostics.addStep("Missing extractors: ${missing.take(5).joinToString()}")
-        }
-
-        val domainSubtitles = subtitles.toDomainSubtitles(api.name)
-        return links.filterValid().map { it.toLocalScraperResult(api.name, domainSubtitles) }
     }
 
     private suspend fun executeSearchBasedWithDiagnostics(
-        api: MainAPI,
-        tmdbId: String,
-        mediaType: String,
-        season: Int?,
-        episode: Int?,
+        api: MainAPI, tmdbId: String, mediaType: String, season: Int?, episode: Int?,
         diagnostics: TestDiagnostics
     ): List<LocalScraperResult> {
-        val contentType = when (mediaType.lowercase()) {
-            "movie" -> ContentType.MOVIE
-            else -> ContentType.SERIES
+        diagnostics.addStep("Searching multilingual identity and validating S${season}E${episode}")
+        return executeSearchBased(api, tmdbId, mediaType, season, episode, {}, diagnostics::addStep).also {
+            diagnostics.addStep("Validated links: ${it.size}")
         }
-
-        diagnostics.addStep("Fetching TMDB metadata...")
-        val enrichment = tmdbMetadataService.fetchEnrichment(tmdbId, contentType)
-        if (enrichment == null) {
-            diagnostics.addStep("TMDB enrichment FAILED")
-            return emptyList()
-        }
-
-        val title = enrichment.localizedTitle
-        if (title == null) {
-            diagnostics.addStep("TMDB returned no title")
-            return emptyList()
-        }
-        val year = enrichment.releaseInfo?.take(4)?.toIntOrNull()
-        diagnostics.addStep("TMDB: \"$title\" ($year)")
-
-        // Check if search() is actually overridden
-        val searchMethod = try {
-            api.javaClass.getMethod("search", String::class.java, kotlin.coroutines.Continuation::class.java)
-        } catch (_: Exception) { null }
-        val declaringClass = searchMethod?.declaringClass?.name ?: "unknown"
-        diagnostics.addStep("search() declared in: $declaringClass")
-
-        // Install temporary HTTP logging on the app singleton
-        val httpLog = mutableListOf<String>()
-        val originalClient = app.baseClient
-        val loggingClient = originalClient.newBuilder()
-            .addInterceptor { chain ->
-                val req = chain.request()
-                httpLog.add("→ ${req.method} ${req.url}")
-                try {
-                    val resp = chain.proceed(req)
-                    httpLog.add("← ${resp.code} (${resp.body?.contentLength() ?: "?"} bytes)")
-                    resp
-                } catch (e: Exception) {
-                    httpLog.add("← FAILED: ${e.javaClass.simpleName}: ${e.message?.take(80)}")
-                    throw e
-                }
-            }
-            .build()
-        app.baseClient = loggingClient
-
-        diagnostics.addStep("Searching for: \"$title\"")
-        var searchResults = try {
-            api.search(title, 1)?.items
-        } catch (e: Exception) {
-            diagnostics.addStep("search() THREW: ${e.javaClass.simpleName}: ${e.message?.take(120)}")
-            null
-        } catch (e: Error) {
-            val missingCls = extractMissingClass(e)
-            diagnostics.addStep("search() ERROR: ${missingCls ?: e.message?.take(120)}")
-            null
-        } finally {
-            app.baseClient = originalClient
-        }
-
-        // Show HTTP activity
-        if (httpLog.isEmpty()) {
-            diagnostics.addStep("HTTP: no requests made by search()")
-        } else {
-            diagnostics.addStep("HTTP: ${httpLog.size / 2} request(s)")
-            httpLog.take(6).forEach { diagnostics.addStep("  $it") }
-            if (httpLog.size > 6) diagnostics.addStep("  ... and ${httpLog.size - 6} more")
-        }
-
-        diagnostics.addStep("Search returned: ${if (searchResults == null) "null" else "${searchResults.size} results"}")
-
-        // Fallback: if title has special characters, try simplified version
-        if (searchResults.isNullOrEmpty() && title.contains(Regex("[:\\-–—]"))) {
-            val simplified = title.replace(Regex("[:\\-–—]"), " ").replace(Regex("\\s+"), " ").trim()
-            diagnostics.addStep("Retrying with: \"$simplified\"")
-            searchResults = try {
-                api.search(simplified, 1)?.items
-            } catch (e: Exception) {
-                diagnostics.addStep("search(simplified) THREW: ${e.javaClass.simpleName}: ${e.message?.take(120)}")
-                null
-            } catch (e: Error) {
-                null
-            }
-            diagnostics.addStep("Retry returned: ${if (searchResults == null) "null" else "${searchResults.size} results"}")
-        }
-
-        if (searchResults.isNullOrEmpty()) return emptyList()
-
-        val bestMatch = findBestMatch(searchResults, listOf(title), year, mediaType)
-        if (bestMatch == null) {
-            diagnostics.addStep("No match above similarity threshold ($MIN_TITLE_SIMILARITY)")
-            searchResults.take(3).forEachIndexed { i, r ->
-                val sim = calculateSimilarity(r.name, title)
-                diagnostics.addStep("  [$i] \"${r.name}\" (sim=${String.format("%.2f", sim)})")
-            }
-            return emptyList()
-        }
-        diagnostics.addStep("Best match: \"${bestMatch.name}\" (${bestMatch.url.take(80)})")
-
-        diagnostics.addStep("Loading page...")
-        val fixedUrl = bestMatch.url.takeIf { it.isNotEmpty() && it != "[]" && it != "about:blank" }?.let { api.fixUrl(it) } ?: return emptyList()
-        val loadResponse = api.load(fixedUrl)
-        if (loadResponse == null) {
-            diagnostics.addStep("load() returned null")
-            return emptyList()
-        }
-        diagnostics.addStep("Loaded: ${loadResponse.javaClass.simpleName}")
-
-        val data = extractData(loadResponse, mediaType, season, episode)
-        if (data == null) {
-            diagnostics.addStep("No episode data for S${season}E${episode}")
-            return emptyList()
-        }
-
-        diagnostics.addStep("Calling loadLinks()...")
-        val links = mutableListOf<ExtractorLink>()
-        val subtitles = mutableListOf<SubtitleFile>()
-
-        val success = api.loadLinks(
-            data = data,
-            isCasting = false,
-            subtitleCallback = { subtitles.add(it) },
-            callback = { links.add(it) }
-        )
-
-        diagnostics.addStep("loadLinks returned: success=$success, ${links.size} links, ${subtitles.size} subs")
-        val domainSubtitles = subtitles.toDomainSubtitles(api.name)
-        return links.filterValid().map { it.toLocalScraperResult(api.name, domainSubtitles) }
     }
 
     private fun extractMissingClass(e: Error): String? {
@@ -351,12 +166,13 @@ class ExternalExtensionRunner @Inject constructor(
         tmdbId: String,
         mediaType: String,
         season: Int?,
-        episode: Int?
+        episode: Int?,
+        onPartial: (List<LocalScraperResult>) -> Unit
     ): List<LocalScraperResult> {
         if (api is TmdbProvider) {
-            return executeTmdbProvider(api, tmdbId, mediaType, season, episode)
+            return executeTmdbProvider(api, tmdbId, mediaType, season, episode, onPartial)
         }
-        return executeSearchBased(api, tmdbId, mediaType, season, episode)
+        return executeSearchBased(api, tmdbId, mediaType, season, episode, onPartial)
     }
 
     /**
@@ -376,10 +192,13 @@ class ExternalExtensionRunner @Inject constructor(
         tmdbId: String,
         mediaType: String,
         season: Int?,
-        episode: Int?
+        episode: Int?,
+        onPartial: (List<LocalScraperResult>) -> Unit
     ): List<LocalScraperResult> {
-        val tmdbIdInt = tmdbId.toIntOrNull()
+        val tmdbIdInt = tmdbId.toIntOrNull()?.takeIf { it > 0 } ?: return emptyList()
         val isMovie = mediaType.lowercase() == "movie"
+        val identity = if (!isMovie && (season == null || season > 1))
+            identityLookup.get(tmdbId, mediaType) else null
         val type = if (isMovie) "movie" else "tv"
 
         // Construct the JSON that TmdbProvider extensions expect in load()
@@ -388,7 +207,9 @@ class ExternalExtensionRunner @Inject constructor(
 
         Log.d(TAG, "TmdbProvider ${api.name}: load($loadJson)")
         val loadResponse = try {
-            api.load(loadJson)
+            withTimeoutOrNull(LOAD_TIMEOUT_MS) { api.load(loadJson) }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.w(TAG, "TmdbProvider ${api.name} load(json) threw: ${e.javaClass.simpleName}: ${e.message?.take(100)}")
             null
@@ -400,10 +221,10 @@ class ExternalExtensionRunner @Inject constructor(
 
         if (loadResponse != null) {
             Log.d(TAG, "TmdbProvider ${api.name}: loaded ${loadResponse.javaClass.simpleName}")
-            val data = extractData(loadResponse, mediaType, season, episode)
+            val data = extractData(loadResponse, mediaType, season, episode, identity?.seasons.orEmpty())
             if (data != null) {
                 Log.d(TAG, "TmdbProvider ${api.name}: loadLinks data=${data.take(200)}")
-                return executeTmdbLoadLinks(api, data)
+                return executeTmdbLoadLinks(api, data, onPartial)
             }
             Log.w(TAG, "TmdbProvider ${api.name}: no data for S${season}E${episode}")
         }
@@ -416,17 +237,19 @@ class ExternalExtensionRunner @Inject constructor(
         }
         Log.d(TAG, "TmdbProvider ${api.name}: fallback load($tmdbUrl)")
         val fallbackResponse = try {
-            api.load(tmdbUrl)
+            withTimeoutOrNull(LOAD_TIMEOUT_MS) { api.load(tmdbUrl) }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.w(TAG, "TmdbProvider ${api.name} fallback load(url) threw: ${e.javaClass.simpleName}: ${e.message?.take(100)}")
             null
         } catch (e: Error) { null }
 
         if (fallbackResponse != null) {
-            val data = extractData(fallbackResponse, mediaType, season, episode)
+            val data = extractData(fallbackResponse, mediaType, season, episode, identity?.seasons.orEmpty())
             if (data != null) {
                 Log.d(TAG, "TmdbProvider ${api.name}: fallback loadLinks data=${data.take(200)}")
-                return executeTmdbLoadLinks(api, data)
+                return executeTmdbLoadLinks(api, data, onPartial)
             }
         }
 
@@ -436,11 +259,13 @@ class ExternalExtensionRunner @Inject constructor(
 
     private suspend fun executeTmdbLoadLinks(
         api: MainAPI,
-        data: String
+        data: String,
+        onPartial: (List<LocalScraperResult>) -> Unit
     ): List<LocalScraperResult> {
         // Use thread-safe list so links collected during loadLinks survive timeout
         val links = java.util.Collections.synchronizedList(mutableListOf<ExtractorLink>())
         val subtitles = java.util.Collections.synchronizedList(mutableListOf<SubtitleFile>())
+        val acceptingLinks = java.util.concurrent.atomic.AtomicBoolean(true)
 
         // Wrap loadLinks in withTimeoutOrNull so the timeout cancels only this block
         // (returning null locally) rather than propagating cancellation out and
@@ -452,9 +277,11 @@ class ExternalExtensionRunner @Inject constructor(
                     data = data,
                     isCasting = false,
                     subtitleCallback = { subtitles.add(it) },
-                    callback = { links.add(it) }
+                    callback = { link -> collectAndPublishLink(link, links, subtitles, acceptingLinks, api.name, onPartial) }
                 )
                 true
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.w(TAG, "TmdbProvider ${api.name} loadLinks threw: ${e.javaClass.simpleName} (${links.size} links collected)")
                 false
@@ -464,6 +291,7 @@ class ExternalExtensionRunner @Inject constructor(
                 false
             }
         }
+        synchronized(links) { acceptingLinks.set(false) }
         if (completed == null) {
             Log.w(TAG, "TmdbProvider ${api.name} loadLinks timed out at ${LOADLINKS_TIMEOUT_MS}ms (${links.size} links collected so far)")
         }
@@ -474,8 +302,8 @@ class ExternalExtensionRunner @Inject constructor(
         }
 
         Log.d(TAG, "TmdbProvider ${api.name}: ${links.size} links, ${subtitles.size} subs")
-        val domainSubtitles = subtitles.toDomainSubtitles(api.name)
-        return links.filterValid().map { link -> link.toLocalScraperResult(api.name, domainSubtitles) }
+        val domainSubtitles = synchronized(subtitles) { subtitles.toList() }.toDomainSubtitles(api.name)
+        return synchronized(links) { links.toList() }.filterValid().map { link -> link.toLocalScraperResult(api.name, domainSubtitles) }
     }
 
     private suspend fun executeSearchBased(
@@ -483,123 +311,117 @@ class ExternalExtensionRunner @Inject constructor(
         tmdbId: String,
         mediaType: String,
         season: Int?,
-        episode: Int?
+        episode: Int?,
+        onPartial: (List<LocalScraperResult>) -> Unit,
+        onStep: (String) -> Unit = {}
     ): List<LocalScraperResult> {
-        val contentType = when (mediaType.lowercase()) {
-            "movie" -> ContentType.MOVIE
-            else -> ContentType.SERIES
+        val catalog = identityLookup.get(tmdbId, mediaType) ?: return emptyList()
+        val movie = mediaType.equals("movie", true)
+        val requestedSeason = season ?: episode?.let {
+            CloudStreamCatalogMatcher.relativeNumber(it, catalog.seasons)?.first
         }
-        val enrichment = tmdbMetadataService.fetchEnrichment(tmdbId, contentType)
-        if (enrichment == null) {
-            Log.e(TAG, "Failed to fetch TMDB enrichment for $tmdbId")
-            return emptyList()
-        }
-
-        val title = enrichment.localizedTitle ?: return emptyList()
-        val year = enrichment.releaseInfo?.take(4)?.toIntOrNull()
-
-        // Build candidate titles for multi-language matching: primary localized title,
-        // TMDB original title (often non-English for foreign content), plus alt titles
-        // per country. Filter alts to Latin-script and cap the list — TMDB returns
-        // translations in every script (Cyrillic/CJK/Arabic/Thai/etc.), and trying
-        // each one against a Spanish/Portuguese/English provider wastes requests.
-        val candidateTitles = buildList {
-            add(title)
-            enrichment.originalTitle
-                ?.takeIf { it.isNotBlank() && !equalsIgnoreCase(it, title) }
-                ?.let(::add)
-            enrichment.alternativeTitles
-                .asSequence()
-                .filter { it.isNotBlank() }
-                .distinctBy { it.lowercase() }
-                .filter { alt -> none { equalsIgnoreCase(it, alt) } }
-                .take(MAX_ALT_TITLES)
-                .forEach(::add)
-        }
-
-        Log.d(TAG, "SearchBased ${api.name}: searching for \"$title\" (${candidateTitles.size} candidates)")
-
-        var outcome = trySearch(api, title)
-        var searchResults = outcome.items
-        var hostDead = outcome.hostUnreachable
-        var unsupported = outcome.unsupported
-
-        if (searchResults.isNullOrEmpty() && !hostDead && !unsupported && title.contains(Regex("[:\\-–—]"))) {
-            val simplified = title.replace(Regex("[:\\-–—]"), " ").replace(Regex("\\s+"), " ").trim()
-            Log.d(TAG, "SearchBased ${api.name}: retrying with simplified \"$simplified\"")
-            outcome = trySearch(api, simplified)
-            searchResults = outcome.items
-            if (outcome.hostUnreachable) hostDead = true
-            if (outcome.unsupported) unsupported = true
-        }
-
-        // Multi-title fallback: if primary found nothing AND host is reachable AND
-        // provider supports search, try alts in parallel. Parallel because sequential
-        // 7x retries × ~500ms each = ~3.5s wasted per miss; running concurrently cuts
-        // this to ~500ms. Picks the first non-empty result in candidate order.
-        if (searchResults.isNullOrEmpty() && !hostDead && !unsupported) {
-            val alts = candidateTitles.drop(1)
-            if (alts.isNotEmpty()) {
-                Log.d(TAG, "SearchBased ${api.name}: trying ${alts.size} alt titles in parallel")
-                val altOutcomes = coroutineScope {
-                    alts.map { alt -> async { alt to trySearch(api, alt) } }.awaitAll()
-                }
-                altOutcomes.firstOrNull { it.second.hostUnreachable }?.let { hostDead = true }
-                altOutcomes.firstOrNull { it.second.unsupported }?.let { unsupported = true }
-                if (!hostDead && !unsupported) {
-                    altOutcomes.firstOrNull { !it.second.items.isNullOrEmpty() }?.let { (alt, o) ->
-                        Log.d(TAG, "SearchBased ${api.name}: alt title \"$alt\" returned ${o.items?.size ?: 0} results")
-                        searchResults = o.items
+        val titles = if (movie) catalog.titles else CloudStreamCatalogMatcher.baseTitles(catalog)
+        val primary = titles.firstOrNull() ?: return emptyList()
+        onStep("Identity: $primary (${titles.size} aliases); target S${requestedSeason}E${episode}")
+        val seenUrls = mutableSetOf<String>()
+        var loadAttempts = 0
+        suspend fun resolve(outcome: SearchOutcome, limit: Int = 8): String? {
+            val ranked = outcome.items.orEmpty().mapNotNull { result ->
+                if (!compatibleType(result.type, movie)) return@mapNotNull null
+                val match = CloudStreamCatalogMatcher.matchTitle(
+                    result.name, getSearchResponseYear(result) ?: extractYearFromTitle(result.name),
+                    catalog, requestedSeason, movie
+                ) ?: return@mapNotNull null
+                result to match
+            }.sortedByDescending { it.second.score }
+            for ((result, searchMatch) in ranked) {
+                if (loadAttempts >= limit) break
+                val rawUrl = result.url.takeIf { it.isNotBlank() && it != "[]" && it != "about:blank" } ?: continue
+                val url = api.fixUrl(rawUrl)
+                if (!seenUrls.add(url)) continue
+                loadAttempts++
+                onStep("Checking candidate: ${result.name}")
+                val response = try {
+                    withTimeoutOrNull(LOAD_TIMEOUT_MS) { api.load(url) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "CloudStream load failed: ${api.name}: ${e.javaClass.simpleName}")
+                    null
+                } catch (e: Error) {
+                    Log.w(TAG, "CloudStream load linkage failure: ${api.name}: ${e.javaClass.simpleName}")
+                    null
+                } ?: continue
+                // Recheck loaded title. A provider can redirect its search result
+                // to a different show or season; never trust a search title alone.
+                val loadedMatch = CloudStreamCatalogMatcher.matchTitle(
+                    response.name, extractYearFromTitle(response.name), catalog, requestedSeason, movie
+                ) ?: continue
+                if (searchMatch.scope.season != null && loadedMatch.scope.season != null &&
+                    searchMatch.scope.season != loadedMatch.scope.season) continue
+                if (searchMatch.scope.part != null && loadedMatch.scope.part != null &&
+                    searchMatch.scope.part != loadedMatch.scope.part) continue
+                // A scoped search result with a generic loaded page may still
+                // contain explicit S/E coordinates, but not an assumed S1 list.
+                val scope = loadedMatch.scope.copy(part = loadedMatch.scope.part ?: searchMatch.scope.part)
+                var data = extractData(response, mediaType, season, episode, catalog.seasons, scope)
+                // Some split-cour catalogs number Part 2 from 1. Never infer an
+                // offset from list size. Use unique official episode titles only
+                // when the loaded page itself establishes the requested season.
+                if (data == null && !movie && (scope.part ?: 1) > 1 &&
+                    loadedMatch.scope.season != null && loadedMatch.scope.season == requestedSeason) {
+                    val target = if (season != null) episode else episode?.let {
+                        CloudStreamCatalogMatcher.relativeNumber(it, catalog.seasons)?.second
+                    }
+                    if (target != null && requestedSeason != null) {
+                        val names = identityLookup.episodeTitles(tmdbId, requestedSeason, catalog.originalLanguage)
+                        val count = catalog.seasons.singleOrNull { it.number == requestedSeason }?.count
+                        if (count != null && count > 0 && (1..count).all { names[it].orEmpty().isNotEmpty() }) {
+                            data = extractByEpisodeTitle(response, requestedSeason, target, names)
+                        }
                     }
                 }
+                if (data != null) {
+                    onStep("Verified work and episode: ${response.name}")
+                    Log.d(TAG, "CloudStream matched ${api.name}: requested S${season}E${episode}")
+                    return data
+                }
+            }
+            return null
+        }
+
+        val first = trySearch(api, primary)
+        var matched = resolve(first, limit = 2)
+        if (matched == null && !first.hostUnreachable && !first.unsupported && loadAttempts < 8) {
+            val queries = buildList {
+                if (!movie && requestedSeason != null && requestedSeason > 1) {
+                    add("$primary Season $requestedSeason")
+                    titles.firstOrNull { it.any { char -> char in '\u0600'..'\u06FF' } }?.let {
+                        add("$it الموسم $requestedSeason")
+                    }
+                    catalog.seasons.firstOrNull { it.number == requestedSeason }?.name
+                        ?.takeIf { it.isNotBlank() }?.let { add("$primary $it") }
+                }
+                addAll(titles.drop(1))
+                val simplified = primary.replace(Regex("[:\\-–—]"), " ").replace(Regex("\\s+"), " ").trim()
+                if (simplified != primary) add(simplified)
+            }.distinctBy { it.lowercase(java.util.Locale.ROOT) }
+                .filterNot { it.equals(primary, ignoreCase = true) }.take(MAX_ALT_TITLES + 3)
+            val slots = Semaphore(3)
+            channelFlow {
+                queries.forEach { query ->
+                    launch { slots.withPermit { send(trySearch(api, query)) } }
+                }
+            }.firstOrNull {
+                matched = resolve(it)
+                matched != null || loadAttempts >= 8
             }
         }
-
-        if (searchResults.isNullOrEmpty()) {
-            when {
-                hostDead -> Log.w(TAG, "SearchBased ${api.name}: host unreachable, skipping (primary=\"$title\")")
-                unsupported -> Log.w(TAG, "SearchBased ${api.name}: search() unsupported, skipping (primary=\"$title\")")
-                else -> Log.w(TAG, "SearchBased ${api.name}: 0 search results for any of ${candidateTitles.size} titles (primary=\"$title\")")
-            }
-            return emptyList()
-        }
-        Log.d(TAG, "SearchBased ${api.name}: ${searchResults.size} results")
-
-        val bestMatch = findBestMatch(searchResults, candidateTitles, year, mediaType)
-        if (bestMatch == null) {
-            Log.d(TAG, "No suitable match in ${api.name} results for: $title ($year) [candidates=${candidateTitles.size}]")
-            searchResults.take(5).forEachIndexed { i, r ->
-                val sim = candidateTitles.maxOf { calculateSimilarity(r.name, it) }
-                Log.d(TAG, "  [$i] \"${r.name}\" (sim=${String.format("%.2f", sim)}, type=${r.type})")
-            }
-            return emptyList()
-        }
-        Log.d(TAG, "Best match from ${api.name}: ${bestMatch.name} (${bestMatch.url})")
-
-        val loadResponse = try {
-            withTimeoutOrNull(LOAD_TIMEOUT_MS) { api.load(bestMatch.url) }
-        } catch (e: Exception) {
-            Log.e(TAG, "SearchBased ${api.name} load() threw: ${e.javaClass.simpleName}: ${e.message}", e)
-            null
-        } catch (e: Error) {
-            val missing = extractMissingClass(e)
-            Log.e(TAG, "SearchBased ${api.name} load() error: ${missing ?: e.message}", e)
-            null
-        }
-        if (loadResponse == null) {
-            Log.w(TAG, "SearchBased ${api.name}: load(${bestMatch.url}) returned null")
-            return emptyList()
-        }
-        Log.d(TAG, "SearchBased ${api.name}: loaded ${loadResponse.javaClass.simpleName}")
-
-        val data = extractData(loadResponse, mediaType, season, episode)
-        if (data == null) {
-            Log.d(TAG, "No data extracted from ${api.name} for S${season}E${episode}")
-            return emptyList()
-        }
+        val data = matched ?: return emptyList()
 
         val links = java.util.Collections.synchronizedList(mutableListOf<ExtractorLink>())
         val subtitles = java.util.Collections.synchronizedList(mutableListOf<SubtitleFile>())
+        val acceptingLinks = java.util.concurrent.atomic.AtomicBoolean(true)
 
         val success = withTimeoutOrNull(LOADLINKS_TIMEOUT_MS) {
             try {
@@ -607,8 +429,10 @@ class ExternalExtensionRunner @Inject constructor(
                     data = data,
                     isCasting = false,
                     subtitleCallback = { subtitles.add(it) },
-                    callback = { links.add(it) }
+                    callback = { link -> collectAndPublishLink(link, links, subtitles, acceptingLinks, api.name, onPartial) }
                 )
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.e(TAG, "SearchBased ${api.name} loadLinks threw: ${e.javaClass.simpleName}: ${e.message}", e)
                 false
@@ -618,6 +442,7 @@ class ExternalExtensionRunner @Inject constructor(
                 false
             }
         }
+        synchronized(links) { acceptingLinks.set(false) }
         if (success == null) {
             Log.w(TAG, "SearchBased ${api.name} loadLinks timed out at ${LOADLINKS_TIMEOUT_MS}ms (${links.size} links collected so far)")
         }
@@ -628,33 +453,12 @@ class ExternalExtensionRunner @Inject constructor(
         }
 
         Log.d(TAG, "SearchBased ${api.name}: ${links.size} links, ${subtitles.size} subs")
-        val domainSubtitles = subtitles.toDomainSubtitles(api.name)
-        return links.filterValid().map { link -> link.toLocalScraperResult(api.name, domainSubtitles) }
+        val domainSubtitles = synchronized(subtitles) { subtitles.toList() }.toDomainSubtitles(api.name)
+        return synchronized(links) { links.toList() }.filterValid().map { link -> link.toLocalScraperResult(api.name, domainSubtitles) }
     }
 
-    /** Extract year from SearchResponse concrete types (not in the interface). */
-    private val TITLE_YEAR_REGEX = Regex("\\b(19\\d{2}|20\\d{2})\\b")
-    private val VARIANT_TOKENS = setOf(
-        "z", "gt", "kai", "super", "daima", "shippuden", "brotherhood",
-        "ova", "ona", "special", "movie", "film", "recap"
-    )
-
-    private fun extractYearFromTitle(text: String): Int? =
-        TITLE_YEAR_REGEX.find(text)?.value?.toIntOrNull()
-
-    private fun variantTokensOf(text: String): Set<String> =
-        text.lowercase()
-            .replace(Regex("[^a-z0-9\\s]"), " ")
-            .split(Regex("\\s+"))
-            .filter { it in VARIANT_TOKENS }
-            .toSet()
-
-    private fun hasFranchiseVariantMismatch(targets: List<String>, candidate: String): Boolean {
-        val candidateTokens = variantTokensOf(candidate)
-        return targets.none { target ->
-            variantTokensOf(target) == candidateTokens
-        }
-    }
+    private val titleYear = Regex("""[(（](19\d{2}|20\d{2})[)）]\s*$""")
+    private fun extractYearFromTitle(text: String): Int? = titleYear.find(text)?.groupValues?.get(1)?.toIntOrNull()
 
     private fun getSearchResponseYear(result: SearchResponse): Int? = when (result) {
         is MovieSearchResponse -> result.year
@@ -663,60 +467,11 @@ class ExternalExtensionRunner @Inject constructor(
         else -> null
     }
 
-    private fun findBestMatch(
-        results: List<SearchResponse>,
-        candidateTitles: List<String>,
-        targetYear: Int?,
-        mediaType: String
-    ): SearchResponse? {
-        val isMovie = mediaType.lowercase() == "movie"
+    private fun compatibleType(type: TvType?, movie: Boolean): Boolean {
+        if (type == null) return true
         val movieTypes = setOf(TvType.Movie, TvType.AnimeMovie, TvType.Documentary)
         val tvTypes = setOf(TvType.TvSeries, TvType.Anime, TvType.OVA, TvType.Cartoon, TvType.AsianDrama)
-        // Catch-all TV types: niche providers (anime/dorama/donghua sites) may list
-        // any result as Anime/AsianDrama/OVA, giving a free type-match against any
-        // TV target. Require near-exact title for these to prevent false positives
-        // like MundoDonghua matching "The Invincible" for the "Invincible" series.
-        val catchAllTvTypes = setOf(TvType.Anime, TvType.OVA, TvType.AsianDrama)
-
-        return results
-            .mapNotNull { result ->
-                val resultType = result.type
-                val resultYear = (getSearchResponseYear(result) ?: extractYearFromTitle(result.name))
-                val titleSimilarity = candidateTitles.maxOf { calculateSimilarity(result.name, it) }
-                if (hasFranchiseVariantMismatch(candidateTitles, result.name)) return@mapNotNull null
-                val isExactTitle = titleSimilarity >= 0.95
-
-                // Type check: hard reject only when title is NOT near-exact. Latam/es
-                // providers often mis-classify TV series as Movie; an exact title match
-                // is strong enough to override that. But a fuzzy title match ("Atom Eve"
-                // for "Invincible", "Hardy Boys" for "The Boys") must have matching type.
-                if (resultType != null && !isExactTitle) {
-                    val typeOk = if (isMovie) resultType in movieTypes else resultType in tvTypes
-                    if (!typeOk) return@mapNotNull null
-                }
-                // Catch-all TV types need stronger title evidence.
-                if (!isMovie && resultType in catchAllTvTypes && titleSimilarity < 0.72) {
-                    return@mapNotNull null
-                }
-                // Year check: hard reject when both years known and differ by >1.
-                if (targetYear != null && resultYear != null &&
-                    kotlin.math.abs(targetYear - resultYear) > 1) {
-                    return@mapNotNull null
-                }
-
-                val yearBonus = if (targetYear != null && resultYear == targetYear) 0.15 else 0.0
-                val typeBonus = when {
-                    resultType == null -> 0.0
-                    isMovie && resultType in movieTypes -> 0.05
-                    !isMovie && resultType in tvTypes -> 0.05
-                    else -> 0.0 // type mismatch but exact title — neutral, don't boost
-                }
-                val score = titleSimilarity + yearBonus + typeBonus
-                result to score
-            }
-            .filter { it.second >= MIN_TITLE_SIMILARITY }
-            .maxByOrNull { it.second }
-            ?.first
+        return if (movie) type !in tvTypes else type !in movieTypes
     }
 
     private data class SearchOutcome(
@@ -736,6 +491,8 @@ class ExternalExtensionRunner @Inject constructor(
         // with alt titles will all throw the same. Short-circuit.
         Log.e(TAG, "SearchBased ${api.name}: search() not implemented; skipping provider")
         SearchOutcome(null, unsupported = true)
+    } catch (e: CancellationException) {
+        throw e
     } catch (e: Exception) {
         Log.e(TAG, "SearchBased ${api.name} search(\"$query\") threw: ${e.javaClass.simpleName}: ${e.message}", e)
         SearchOutcome(null)
@@ -745,135 +502,70 @@ class ExternalExtensionRunner @Inject constructor(
         SearchOutcome(null)
     }
 
-    private fun equalsIgnoreCase(a: String, b: String): Boolean = a.equals(b, ignoreCase = true)
-
-    /**
-     * Returns true if the title is predominantly Latin-script (ASCII + Latin-1 +
-     * Latin Extended). Filters out TMDB alternative titles in Cyrillic, CJK, Arabic,
-     * Hebrew, Thai, Greek, Georgian, Korean, etc. — which waste search requests on
-     * providers that index Latin-script titles only (most storm-ext / latam sites).
-     */
-    private fun isLatinScript(s: String): Boolean {
-        val letters = s.filter(Char::isLetter)
-        if (letters.isEmpty()) return true
-        val latinCount = letters.count { c ->
-            when (Character.UnicodeBlock.of(c)) {
-                Character.UnicodeBlock.BASIC_LATIN,
-                Character.UnicodeBlock.LATIN_1_SUPPLEMENT,
-                Character.UnicodeBlock.LATIN_EXTENDED_A,
-                Character.UnicodeBlock.LATIN_EXTENDED_B,
-                Character.UnicodeBlock.LATIN_EXTENDED_ADDITIONAL,
-                Character.UnicodeBlock.ARABIC,
-                Character.UnicodeBlock.ARABIC_SUPPLEMENT,
-                Character.UnicodeBlock.ARABIC_PRESENTATION_FORMS_A,
-                Character.UnicodeBlock.ARABIC_PRESENTATION_FORMS_B -> true
-                else -> false
-            }
-        }
-        return latinCount.toDouble() / letters.length >= 0.7
-    }
-
     private fun extractData(
         response: LoadResponse,
         mediaType: String,
         season: Int?,
-        episode: Int?
-    ): String? = when (response) {
-        is MovieLoadResponse -> response.dataUrl
-        is LiveStreamLoadResponse -> response.dataUrl
-        is TvSeriesLoadResponse -> {
-            findEpisode(response.episodes, season, episode)?.data
+        episode: Int?,
+        seasons: List<CloudStreamSeason>,
+        scope: CloudStreamScope = CloudStreamScope()
+    ): String? {
+        val movie = mediaType.equals("movie", true)
+        return when (response) {
+            is MovieLoadResponse -> if (movie) response.dataUrl else null
+            is LiveStreamLoadResponse -> if (!movie && episode == null) response.dataUrl else null
+            is TvSeriesLoadResponse -> if (!movie) findEpisode(response.episodes, season, episode, seasons, scope)?.data else null
+            is AnimeLoadResponse -> if (!movie) response.episodes.values.firstNotNullOfOrNull {
+                findEpisode(it, season, episode, seasons, scope)?.data
+            } else null
+            else -> null
         }
-        is AnimeLoadResponse -> {
-            val allEpisodes = response.episodes.values.flatten()
-            findEpisode(allEpisodes, season, episode)?.data
-        }
-        else -> null
     }
 
-    private fun findEpisode(episodes: List<Episode>, season: Int?, episode: Int?): Episode? {
-        val index = matchPluginEpisodeIndex(
-            entries = episodes.map { it.season to it.episode },
-            season = season,
-            episode = episode
-        )
-        if (index != null) return episodes.getOrNull(index)
-        if (episode != null && episodes.isNotEmpty()) {
-            val allUnseasoned = episodes.all { it.season == null || it.season == 1 }
-            if (allUnseasoned || season == null || season <= 1) {
-                episodes.firstOrNull { it.episode == episode }?.let { return it }
-            }
+    private fun extractByEpisodeTitle(response: LoadResponse, season: Int, target: Int, titles: Map<Int, List<String>>): String? {
+        fun select(episodes: List<Episode>): String? {
+            if (episodes.any { it.season != null && it.season != 1 && it.season != season }) return null
+            val index = CloudStreamCatalogMatcher.episodeTitleIndex(episodes.map { it.name }, target, titles)
+                ?: return null
+            return episodes.getOrNull(index)?.data?.takeIf { it.isNotBlank() }
         }
-        return null
+        return when (response) {
+            is TvSeriesLoadResponse -> select(response.episodes)
+            is AnimeLoadResponse -> response.episodes.values.firstNotNullOfOrNull(::select)
+            else -> null
+        }
     }
 
-    private fun calculateSimilarity(s1: String, s2: String): Double {
-        val a = s1.lowercase().trim()
-        val b = s2.lowercase().trim()
-        if (a == b) return 1.0
-        if (a.isEmpty() || b.isEmpty()) return 0.0
-
-        val aNorm = normalizeTitleForMatch(a)
-        val bNorm = normalizeTitleForMatch(b)
-        if (aNorm == bNorm) return 0.95
-        if (aNorm.isEmpty() || bNorm.isEmpty()) return 0.0
-
-        if (aNorm.contains(bNorm) || bNorm.contains(aNorm)) {
-            // Length-ratio-weighted containment. Prevents "Boys" ⊂ "Fantasy Boys" or
-            // "Invincible" ⊂ "The Boys: Diábolico Latino" from scoring 0.85 — those
-            // are different works. Only treat as strong match when the strings are
-            // close in length (trivial punctuation/articles diff).
-            val shortLen = minOf(aNorm.length, bNorm.length).toDouble()
-            val longLen = maxOf(aNorm.length, bNorm.length).toDouble()
-            val ratio = shortLen / longLen
-            if (ratio >= 0.8) return 0.85
-            // else fall through to Levenshtein — naturally scores lower for
-            // significant length mismatches.
-        }
-
-        val distance = levenshteinDistance(aNorm, bNorm)
-        val maxLen = maxOf(aNorm.length, bNorm.length)
-        return 1.0 - (distance.toDouble() / maxLen)
+    private fun findEpisode(
+        episodes: List<Episode>, season: Int?, episode: Int?, seasons: List<CloudStreamSeason>,
+        scope: CloudStreamScope
+    ): Episode? {
+        val index = CloudStreamCatalogMatcher.episodeIndex(
+            episodes.map { CloudStreamEpisode(it.season, it.episode) }, season, episode, seasons, scope
+        ) ?: return null
+        return episodes.getOrNull(index)?.takeIf { it.data.isNotBlank() }
     }
 
     /**
-     * Strip noise that provider titles commonly add: release year, season/part
-     * markers, language/dub tags. Lets "Invincible S4 Castellano" normalize to
-     * "Invincible" so it matches the TMDB primary title cleanly.
+     * Many CloudStream extractors invoke callbacks while other hosts are still
+     * resolving. Publish each new valid URL now; the final snapshot refreshes
+     * its subtitle list. Do not hold a network or coroutine lock in callbacks.
      */
-    private fun normalizeTitleForMatch(lowered: String): String {
-        return lowered
-            .replace(Regex("\\(\\d{4}\\)"), " ")
-            .replace(Regex("\\b\\d{4}\\b"), " ") // bare year
-            .replace(Regex("\\b(temporada|season)\\s*\\d+\\b"), " ")
-            .replace(Regex("\\b[st]\\d{1,2}\\b"), " ") // s1, t2, s04
-            .replace(Regex("\\b(part|parte)\\s*\\d+\\b"), " ")
-            .replace(Regex("\\b(latino|castellano|subtitulado|sub\\s*espa(ñ|n)ol|espa(ñ|n)ol|dual|vose|vostfr|subbed|dubbed|tv)\\b"), " ")
-            .replace(Regex("(مترجم|مدبلج|انمي|أنمي|مسلسل|فيلم)"), " ")
-            .replace(Regex("[:\\-–—]"), " ")
-            .replace(Regex("\\s+"), " ")
-            .trim()
-    }
-
-    private fun levenshteinDistance(s1: String, s2: String): Int {
-        val m = s1.length
-        val n = s2.length
-        val dp = Array(m + 1) { IntArray(n + 1) }
-
-        for (i in 0..m) dp[i][0] = i
-        for (j in 0..n) dp[0][j] = j
-
-        for (i in 1..m) {
-            for (j in 1..n) {
-                val cost = if (s1[i - 1] == s2[j - 1]) 0 else 1
-                dp[i][j] = minOf(
-                    dp[i - 1][j] + 1,
-                    dp[i][j - 1] + 1,
-                    dp[i - 1][j - 1] + cost
-                )
-            }
+    private fun collectAndPublishLink(
+        link: ExtractorLink,
+        links: MutableList<ExtractorLink>,
+        subtitles: MutableList<SubtitleFile>,
+        acceptingLinks: java.util.concurrent.atomic.AtomicBoolean,
+        provider: String,
+        onPartial: (List<LocalScraperResult>) -> Unit
+    ) {
+        if (listOf(link).filterValid().isEmpty()) return
+        synchronized(links) {
+            if (!acceptingLinks.get() || links.any { it.url == link.url }) return
+            links.add(link)
+            val knownSubtitles = synchronized(subtitles) { subtitles.toList() }.toDomainSubtitles(provider)
+            onPartial(listOf(link.toLocalScraperResult(provider, knownSubtitles)))
         }
-        return dp[m][n]
     }
 
     /** Filter out broken ExtractorLinks (invalid URLs, error strings, etc.) */

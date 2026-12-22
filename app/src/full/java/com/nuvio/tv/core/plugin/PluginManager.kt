@@ -894,14 +894,16 @@ class PluginManager @Inject constructor(
         // return results while CloudStream's shared extractors are warming up.
         val dex = plan.others.filter { it.type == RepositoryType.EXTERNAL_DEX }
         val js = plan.others.filter { it.type != RepositoryType.EXTERNAL_DEX }
-        launchPluginScrapers(js, tmdbId, mediaType, season, episode) { scraper, results ->
+        launchPluginScrapers(js, tmdbId, mediaType, season, episode, onResult = { scraper, results ->
             send(scraper to results)
-        }
+        })
         if (dex.isNotEmpty()) {
             preloadDexExtractors(dex)
-            launchPluginScrapers(dex, tmdbId, mediaType, season, episode) { scraper, results ->
-                send(scraper to results)
-            }
+            launchPluginScrapers(
+                dex, tmdbId, mediaType, season, episode,
+                onPartial = { scraper, results -> trySend(scraper to results); Unit },
+                onResult = { scraper, results -> send(scraper to results) }
+            )
         }
     }
 
@@ -922,12 +924,15 @@ class PluginManager @Inject constructor(
         mediaType: String,
         season: Int?,
         episode: Int?,
+        onPartial: (ScraperInfo, List<LocalScraperResult>) -> Unit = { _, _ -> },
         onResult: suspend (ScraperInfo, List<LocalScraperResult>) -> Unit
     ) {
         scrapers.forEach { scraper ->
             launch(scraperOrchestrationDispatcher) {
                 try {
-                    val results = executeScraperWithSingleFlight(scraper, tmdbId, mediaType, season, episode)
+                    val results = executeScraperWithSingleFlight(scraper, tmdbId, mediaType, season, episode) {
+                        onPartial(scraper, it)
+                    }
                     if (results.isNotEmpty()) onResult(scraper, results)
                 } catch (e: CancellationException) {
                     throw e
@@ -946,14 +951,19 @@ class PluginManager @Inject constructor(
         tmdbId: String,
         mediaType: String,
         season: Int?,
-        episode: Int?
+        episode: Int?,
+        onPartial: (List<LocalScraperResult>) -> Unit = {}
     ): List<LocalScraperResult> {
         val cacheKey = "${scraper.id}:$tmdbId:$mediaType:$season:$episode"
         
         return coroutineScope {
             val candidate = async(start = CoroutineStart.LAZY) {
                 scraperSemaphore.withPermit {
-                    executeScraper(scraper, tmdbId, mediaType, season, episode)
+                    if (scraper.type == RepositoryType.EXTERNAL_DEX) {
+                        executeExternalDexScraper(scraper, tmdbId, mediaType, season, episode, onPartial)
+                    } else {
+                        executeScraper(scraper, tmdbId, mediaType, season, episode)
+                    }
                 }
             }
             val existing = inFlightScrapers.putIfAbsent(cacheKey, candidate)
@@ -1059,7 +1069,8 @@ class PluginManager @Inject constructor(
         tmdbId: String,
         mediaType: String,
         season: Int?,
-        episode: Int?
+        episode: Int?,
+        onPartial: (List<LocalScraperResult>) -> Unit = {}
     ): List<LocalScraperResult> {
         return try {
             Log.d(TAG, "Executing DEX scraper: ${scraper.name}")
@@ -1068,7 +1079,9 @@ class PluginManager @Inject constructor(
                 // Wrap on the low-priority pool for the same reason as the JS
                 // path: keep their CPU footprint out of ExoPlayer's way.
                 withContext(pluginDispatcher) {
-                    externalExtensionRunner.execute(scraper.id, tmdbId, mediaType, season, episode)
+                    externalExtensionRunner.execute(scraper.id, tmdbId, mediaType, season, episode) { partial ->
+                        onPartial(partial.map { it.copy(provider = scraper.name) })
+                    }
                 }
             }
             if (results == null) {

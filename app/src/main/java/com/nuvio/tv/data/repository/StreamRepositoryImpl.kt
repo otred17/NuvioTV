@@ -691,14 +691,20 @@ class StreamRepositoryImpl @Inject constructor(
                             addonLogo = if (groupByRepository) null else scraper.logo,
                             streams = results.map { result -> result.toPluginStream(scraper, addonName) }
                         )
-                        launch {
-                            try {
-                                publishAddon(resultChannel, addonStreams)
-                                Log.d(TAG, "Streamed ${results.size} results from ${scraper.name}")
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (e: Exception) {
-                                Log.w(TAG, "Source availability check failed")
+                        // Keep direct partial/final updates ordered so the final
+                        // subtitle snapshot replaces the earlier one. Availability
+                        // checks still run independently for cache-sensitive results.
+                        if (addonStreams.streams.none { it.localAvailabilityHash() != null }) {
+                            resultChannel.send(StreamSourceUpdate.Addon(addonStreams))
+                        } else {
+                            launch {
+                                try {
+                                    publishAddon(resultChannel, addonStreams)
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    Log.w(TAG, "Source availability check failed")
+                                }
                             }
                         }
                     }

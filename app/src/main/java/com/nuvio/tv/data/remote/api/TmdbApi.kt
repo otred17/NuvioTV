@@ -276,6 +276,16 @@ interface TmdbApi {
         @Query("api_key") apiKey: String
     ): Response<TmdbMovieNamesResponse>
 
+    /** Identity metadata used exclusively by the CloudStream runtime. */
+    @GET("{kind}/{id}")
+    suspend fun getCloudStreamIdentity(
+        @Path("kind") kind: String,
+        @Path("id") id: Int,
+        @Query("api_key") apiKey: String,
+        @Query("language") language: String = "en-US",
+        @Query("append_to_response") append: String = "alternative_titles,translations"
+    ): Response<CloudStreamIdentityResponse>
+
     /** Shows whose names match [query]: other shows of a show's name. */
     @GET("search/tv")
     suspend fun searchTv(
@@ -283,6 +293,46 @@ interface TmdbApi {
         @Query("query") query: String
     ): Response<TmdbTvSearchResponse>
 }
+
+@JsonClass(generateAdapter = true)
+data class CloudStreamIdentityResponse(
+    @Json(name = "id") val id: Int,
+    @Json(name = "name") val name: String? = null,
+    @Json(name = "title") val title: String? = null,
+    @Json(name = "original_name") val originalName: String? = null,
+    @Json(name = "original_title") val originalTitle: String? = null,
+    @Json(name = "original_language") val originalLanguage: String? = null,
+    @Json(name = "first_air_date") val firstAirDate: String? = null,
+    @Json(name = "release_date") val releaseDate: String? = null,
+    @Json(name = "seasons") val seasons: List<CloudStreamSeasonResponse>? = null,
+    @Json(name = "alternative_titles") val alternativeTitles: TmdbAlternativeTitlesResponse? = null,
+    @Json(name = "translations") val translations: CloudStreamTranslations? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class CloudStreamSeasonResponse(
+    @Json(name = "season_number") val number: Int? = null,
+    @Json(name = "episode_count") val count: Int? = null,
+    @Json(name = "air_date") val airDate: String? = null,
+    @Json(name = "name") val name: String? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class CloudStreamTranslations(
+    @Json(name = "translations") val entries: List<CloudStreamTranslation>? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class CloudStreamTranslation(
+    @Json(name = "iso_639_1") val language: String? = null,
+    @Json(name = "data") val data: CloudStreamTranslationData? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class CloudStreamTranslationData(
+    @Json(name = "name") val name: String? = null,
+    @Json(name = "title") val title: String? = null
+)
 
 @JsonClass(generateAdapter = true)
 data class TmdbTvSearchResponse(

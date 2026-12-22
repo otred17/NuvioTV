@@ -7,12 +7,31 @@ internal object MediaQualityParser {
     private val hlsResolution = Regex("""(?:^|,)\s*RESOLUTION=(\d{2,5})x(\d{2,5})(?:,|$)""", RegexOption.IGNORE_CASE)
     private val explicitResolution = Regex("""(?i)(?<![\p{L}\d])(4320|2160|1440|1080|900|800|720|576|540|480|360|240)p(?![\p{L}\d])""")
     private val fourK = Regex("""(?i)(?<![\p{L}\d])4k(?![\p{L}\d])""")
+    private val dimensions = Regex("""(?i)(?<![\p{L}\d])(\d{3,5})[x×](\d{3,4})(?![\p{L}\d])""")
     fun reportedHeight(vararg values: String?): Int? =
         values.firstNotNullOfOrNull { value ->
             val text = value.orEmpty()
             explicitResolution.find(text)?.groupValues?.get(1)?.toIntOrNull()
+                ?: dimensions.findAll(text).mapNotNull { match ->
+                    val width = match.groupValues[1].toIntOrNull() ?: return@mapNotNull null
+                    val height = match.groupValues[2].toIntOrNull() ?: return@mapNotNull null
+                    height.takeIf { width in 100..16384 && it in 100..8640 }
+                }.firstOrNull()
                 ?: if (fourK.containsMatchIn(text)) 2160 else null
         }
+
+    /** Use explicit resolution from HTTP file names, not file size or bitrate. */
+    fun contentDispositionHeight(header: String?): Int? {
+        val value = header.orEmpty()
+        val encoded = Regex("""(?i)(?:^|;)\s*filename\*\s*=\s*UTF-8'[^']*'([^;]+)""")
+            .find(value)?.groupValues?.get(1)?.trim()?.trim('"')
+        val decoded = encoded?.let {
+            runCatching { java.net.URLDecoder.decode(it.replace("+", "%2B"), "UTF-8") }.getOrNull()
+        }
+        val plain = Regex("""(?i)(?:^|;)\s*filename\s*=\s*(?:"([^"]+)"|([^;]+))""")
+            .find(value)?.let { it.groupValues[1].ifEmpty { it.groupValues[2].trim() } }
+        return reportedHeight(decoded, plain)
+    }
 
     fun hls(data: ByteArray): MediaQuality? {
         val text = data.toString(Charsets.UTF_8).trimStart('\uFEFF', ' ', '\n', '\r')
