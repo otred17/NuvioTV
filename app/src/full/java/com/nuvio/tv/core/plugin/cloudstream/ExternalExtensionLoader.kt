@@ -304,13 +304,10 @@ class ExternalExtensionLoader @Inject constructor(
         ensureDexReadOnly(dexFile)
 
         return try {
-            val classLoader = DexClassLoader(
-                dexFile.absolutePath,
-                codeCacheDir.absolutePath,
-                null,
-                context.classLoader
-            )
-            classLoaderCache[scraperId] = classLoader
+            // Reuse the class loader prepared by extractor registration.
+            val classLoader = classLoaderCache.getOrPut(scraperId) {
+                DexClassLoader(dexFile.absolutePath, codeCacheDir.absolutePath, null, context.classLoader)
+            }
 
             // Check for critical class shadowing
             try {
@@ -603,6 +600,7 @@ class ExternalExtensionLoader @Inject constructor(
     /**
      * Eagerly load all ExtractorApi subclasses from the given .cs3 files.
      */
+    @Synchronized
     fun ensureExtractorsLoaded(scraperIds: List<String>, diagnostics: TestDiagnostics? = null) {
         com.nuvio.tv.core.runtime.PluginRuntimeHooks.ensureCloudstreamInitialized()
         val idsToLoad = scraperIds.filter { it !in extractorPreloadedIds }
@@ -618,8 +616,7 @@ class ExternalExtensionLoader @Inject constructor(
         var totalScanned = 0
 
         for (scraperId in idsToLoad) {
-            extractorPreloadedIds.add(scraperId)
-
+            // Missing or failed files must remain eligible for a later retry.
             val dexFile = File(extensionsDir, "${safeFileName(scraperId)}.cs3")
             if (!dexFile.exists()) continue
 
@@ -648,6 +645,7 @@ class ExternalExtensionLoader @Inject constructor(
                     if (plugin.registeredExtractorAPIs.isNotEmpty()) {
                         extractorRegistry.registerAll(plugin.registeredExtractorAPIs)
                         totalExtractors += plugin.registeredExtractorAPIs.size
+                        extractorPreloadedIds.add(scraperId)
                         continue
                     }
                 }
@@ -672,6 +670,7 @@ class ExternalExtensionLoader @Inject constructor(
                     } catch (_: Error) {
                     }
                 }
+                extractorPreloadedIds.add(scraperId)
             } catch (e: Exception) {
                 Log.w(TAG, "ensureExtractorsLoaded: failed for $scraperId: ${e.message}")
             } catch (e: Error) {
@@ -683,6 +682,7 @@ class ExternalExtensionLoader @Inject constructor(
         diagnostics?.addStep("Preloaded $totalExtractors extractors from $totalScanned .cs3 files")
     }
 
+    @Synchronized
     fun deleteExtension(scraperId: String) {
         apiCache.keys.filter { it == scraperId || it.startsWith("$scraperId:") }.forEach { apiCache.remove(it) }
         classLoaderCache.remove(scraperId)
@@ -691,6 +691,7 @@ class ExternalExtensionLoader @Inject constructor(
         Log.d(TAG, "Deleted extension $scraperId")
     }
 
+    @Synchronized
     fun evictCache(scraperId: String) {
         apiCache.keys.filter { it == scraperId || it.startsWith("$scraperId:") }.forEach { apiCache.remove(it) }
         classLoaderCache.remove(scraperId)

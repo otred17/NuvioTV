@@ -32,12 +32,26 @@ data class ExternalRepoParseResult(
     val invalidEntries: Int = 0
 )
 
-/** Normalize only known repository link forms; keep case, path, query and credentials untouched. */
+/** Unwrap CloudStream deep links, including links carrying a short code. */
+internal fun unwrapExternalRepoLink(input: String): String {
+    val value = input.trim()
+    if (!value.startsWith("cloudstreamrepo://", ignoreCase = true)) return value
+    val rest = value.substringAfter("://").trim()
+    // Decode only an encoded scheme, not a normal URL's query or path.
+    return if (rest.startsWith("https%3a%2f%2f", true) ||
+        rest.startsWith("http%3a%2f%2f", true)) {
+        runCatching { java.net.URLDecoder.decode(rest, "UTF-8") }.getOrDefault(rest)
+    } else rest
+}
+
+internal fun isExternalRepoShortCode(input: String): Boolean =
+    input.isNotBlank() && input.all { it.isLetterOrDigit() || it == '-' || it == '_' }
+
+/** Normalize supported link forms without modifying ordinary URL queries. */
 internal fun normalizeExternalRepoLink(input: String): String {
-    var value = input.trim()
-    if (value.startsWith("cloudstreamrepo://", ignoreCase = true)) {
-        val rest = value.substringAfter("://")
-        value = if (rest.startsWith("https://", true) || rest.startsWith("http://", true)) rest else "https://$rest"
+    var value = unwrapExternalRepoLink(input)
+    if (!value.contains("://") && !isExternalRepoShortCode(value) && value.isNotBlank()) {
+        value = "https://$value"
     }
     val parsed = value.toHttpUrlOrNull() ?: return value
     if (parsed.host == "github.com") {

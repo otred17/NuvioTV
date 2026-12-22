@@ -59,4 +59,21 @@ class ExternalRepoParserTest {
             normalizeExternalRepoLink("cloudstreamrepo://https://github.com/Owner/Repo/blob/main/repo.json?ref=ABC"))
         assertEquals("https://example.org/List.json", normalizeExternalRepoLink("cloudstreamrepo://example.org/List.json"))
     }
+    @Test
+    fun `wrapped short codes are not mistaken for hostnames`() {
+        assertEquals("cspr", unwrapExternalRepoLink("cloudstreamrepo://cspr"))
+        assertEquals(true, isExternalRepoShortCode(unwrapExternalRepoLink("cloudstreamrepo://0094")))
+        assertEquals(false, isExternalRepoShortCode(unwrapExternalRepoLink("cloudstreamrepo://example.org/repo.json")))
+    }
+
+    @Test
+    fun `bare hosts and encoded deep links are accepted without damaging queries`() {
+        assertEquals("https://example.org/Repo.json?x=a%2Fb",
+            normalizeExternalRepoLink("example.org/Repo.json?x=a%2Fb"))
+        assertEquals("https://example.org/Repo.json?x=a%2Fb",
+            normalizeExternalRepoLink("cloudstreamrepo://https%3A%2F%2Fexample.org%2FRepo.json%3Fx%3Da%252Fb"))
+        assertEquals("https://example.org/Repo.json?x=a+b",
+            normalizeExternalRepoLink("cloudstreamrepo://https://example.org/Repo.json?x=a+b"))
+    }
+
 }

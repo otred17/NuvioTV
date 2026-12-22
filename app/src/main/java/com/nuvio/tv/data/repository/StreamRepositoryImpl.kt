@@ -581,21 +581,27 @@ class StreamRepositoryImpl @Inject constructor(
     // Keep slow availability lookups off the shared result consumer. Direct links
     // bypass them, while torrent groups retain the original eligibility checks.
     private suspend fun publishAddon(channel: Channel<StreamSourceUpdate>, group: AddonStreams) {
-        val checked = if (group.streams.none { it.localAvailabilityHash() != null }) group else {
-            availabilityChecks.withPermit {
-                val checking = localDebridAvailabilityService.markChecking(listOf(group)).firstOrNull() ?: group
-                try {
-                    localDebridAvailabilityService.annotateCachedAvailability(listOf(checking)).firstOrNull() ?: checking
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    checking.copy(streams = checking.streams.map { stream ->
-                        val status = stream.debridCacheStatus
-                        if (status?.state == StreamDebridCacheState.CHECKING)
-                            stream.copy(debridCacheStatus = status.copy(state = StreamDebridCacheState.UNKNOWN))
-                        else stream
-                    })
-                }
+        val (pending, immediate) = group.streams.partition { it.localAvailabilityHash() != null }
+        if (immediate.isNotEmpty()) {
+            channel.send(StreamSourceUpdate.Addon(group.copy(streams = immediate)))
+        }
+        if (pending.isEmpty()) return
+        // Keep cache-sensitive torrents behind the existing eligibility check,
+        // but never block the direct links in a mixed addon response.
+        val pendingGroup = group.copy(streams = pending)
+        val checked = availabilityChecks.withPermit {
+            val checking = localDebridAvailabilityService.markChecking(listOf(pendingGroup)).firstOrNull() ?: pendingGroup
+            try {
+                localDebridAvailabilityService.annotateCachedAvailability(listOf(checking)).firstOrNull() ?: checking
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                checking.copy(streams = checking.streams.map { stream ->
+                    val status = stream.debridCacheStatus
+                    if (status?.state == StreamDebridCacheState.CHECKING)
+                        stream.copy(debridCacheStatus = status.copy(state = StreamDebridCacheState.UNKNOWN))
+                    else stream
+                })
             }
         }
         channel.send(StreamSourceUpdate.Addon(checked))

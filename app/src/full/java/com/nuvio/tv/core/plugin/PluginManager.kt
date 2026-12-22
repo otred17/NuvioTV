@@ -8,6 +8,8 @@ import com.nuvio.tv.core.plugin.cloudstream.ExternalExtensionLoader
 import com.nuvio.tv.core.plugin.cloudstream.ExternalExtensionRunner
 import com.nuvio.tv.core.plugin.cloudstream.ExternalRepoParser
 import com.nuvio.tv.core.plugin.cloudstream.normalizeExternalRepoLink
+import com.nuvio.tv.core.plugin.cloudstream.unwrapExternalRepoLink
+import com.nuvio.tv.core.plugin.cloudstream.isExternalRepoShortCode
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import com.nuvio.tv.data.local.PluginDataStore
 import com.nuvio.tv.data.local.PluginSyncProfile
@@ -126,14 +128,7 @@ class PluginManager @Inject constructor(
      * or protocol schemes — e.g. "cspr", "0094", "megarepo".
      */
     private fun isShortCode(input: String): Boolean {
-        val trimmed = input.trim()
-        if (trimmed.isEmpty()) return false
-        // Has a scheme → not a short code
-        if (trimmed.contains("://")) return false
-        // Has path separators or dots → likely a URL or domain
-        if (trimmed.contains("/") || trimmed.contains(".")) return false
-        // Only alphanumeric + hyphens + underscores → short code
-        return trimmed.all { it.isLetterOrDigit() || it == '-' || it == '_' }
+        return isExternalRepoShortCode(unwrapExternalRepoLink(input))
     }
 
     /**
@@ -323,14 +318,14 @@ class PluginManager @Inject constructor(
      * Auto-detects format: tries NuvioTV manifest first, then external repo format.
      */
     suspend fun addRepository(manifestUrl: String): Result<PluginRepository> =
-        reconcileMutex.withLock { addRepositoryLocked(manifestUrl) }
+        reconcileMutex.withLock { addRepositoryLocked(manifestUrl, retryIncomplete = true) }
 
-    private suspend fun addRepositoryLocked(manifestUrl: String): Result<PluginRepository> = withContext(Dispatchers.IO) {
+    private suspend fun addRepositoryLocked(manifestUrl: String, retryIncomplete: Boolean = false): Result<PluginRepository> = withContext(Dispatchers.IO) {
         try {
             // Resolve short codes (e.g. "cspr", "0094") via cutt.ly redirect
             val resolvedUrl = if (isShortCode(manifestUrl)) {
                 Log.d(TAG, "Input looks like a short code: '$manifestUrl'")
-                resolveShortCode(manifestUrl.trim())
+                resolveShortCode(unwrapExternalRepoLink(manifestUrl))
                     ?: return@withContext Result.failure(
                         PluginRepositoryProblem(PluginRepositoryProblem.Kind.SHORT_CODE)
                     )
@@ -342,16 +337,27 @@ class PluginManager @Inject constructor(
             val existingRepository = dataStore.repositories.first()
                 .find { normalizeUrl(it.url) == normalizeUrl(sanitizedUrl) }
             if (existingRepository != null) {
+                if (retryIncomplete && existingRepository.type == RepositoryType.EXTERNAL_DEX) {
+                    val count = dataStore.scrapers.first().count { it.repositoryId == existingRepository.id }
+                    if (count < existingRepository.scraperCount || count == 0 || existingRepository.lastUpdated == 0L) {
+                        return@withContext refreshExternalRepository(existingRepository).map {
+                            dataStore.repositories.first().first { repo -> repo.id == existingRepository.id }
+                        }
+                    }
+                }
                 return@withContext Result.success(existingRepository)
             }
             val filename = sanitizedUrl.toHttpUrlOrNull()?.pathSegments?.lastOrNull().orEmpty()
             val isExplicitJsonFile = filename.endsWith(".json", ignoreCase = true)
                     && !filename.equals("manifest.json", ignoreCase = true)
+            // A CloudStream deep link or resolved short link can point at an extensionless endpoint.
+            val preferExternal = isExplicitJsonFile || isShortCode(manifestUrl) ||
+                manifestUrl.trim().startsWith("cloudstreamrepo://", ignoreCase = true)
 
             // If the URL points to a specific .json file (not manifest.json),
             // try external format first to avoid a wasted 404 on the NuvioTV path.
-            if (isExplicitJsonFile) {
-                Log.d(TAG, "URL ends in .json — trying external format first: $sanitizedUrl")
+            if (preferExternal) {
+                Log.d(TAG, "Trying external repository format first")
                 val externalResult = externalRepoParser.tryParse(sanitizedUrl)
                 if (externalResult != null) {
                     return@withContext addExternalRepository(sanitizedUrl, externalResult)
@@ -368,17 +374,16 @@ class PluginManager @Inject constructor(
             }
 
             // If we haven't tried external format yet, try it now
-            if (!isExplicitJsonFile) {
-                Log.d(TAG, "NuvioTV manifest not found, trying external format: $sanitizedUrl")
+            if (!preferExternal) {
                 val externalResult = externalRepoParser.tryParse(sanitizedUrl)
                 if (externalResult != null) {
                     return@withContext addExternalRepository(sanitizedUrl, externalResult)
                 }
-                if (canonicalManifestUrl != sanitizedUrl) {
-                    val manifestResult = externalRepoParser.tryParse(canonicalManifestUrl)
-                    if (manifestResult != null) {
-                        return@withContext addExternalRepository(canonicalManifestUrl, manifestResult)
-                    }
+            }
+            if (canonicalManifestUrl != sanitizedUrl) {
+                val manifestResult = externalRepoParser.tryParse(canonicalManifestUrl)
+                if (manifestResult != null) {
+                    return@withContext addExternalRepository(canonicalManifestUrl, manifestResult)
                 }
             }
 
@@ -482,7 +487,8 @@ class PluginManager @Inject constructor(
             url = repoUrl,
             description = parseResult.description,
             enabled = true,
-            lastUpdated = System.currentTimeMillis(),
+            // Mark incomplete until the download and each advertised list succeeds.
+            lastUpdated = 0L,
             scraperCount = parseResult.plugins.size,
             type = RepositoryType.EXTERNAL_DEX
         )
@@ -494,12 +500,15 @@ class PluginManager @Inject constructor(
             dataStore.removeRepository(repo.id)
             return Result.failure(PluginRepositoryProblem(PluginRepositoryProblem.Kind.DOWNLOADS))
         }
+        val complete = downloaded == parseResult.plugins.size && parseResult.failedLists == 0 && parseResult.invalidEntries == 0
+        val updatedRepo = repo.copy(lastUpdated = if (complete) System.currentTimeMillis() else 0L)
+        dataStore.updateRepository(updatedRepo)
         Log.d(TAG, "External repository added: ${repo.name} with $downloaded extensions")
         triggerRemoteSync()
-        if (downloaded < parseResult.plugins.size || parseResult.failedLists > 0 || parseResult.invalidEntries > 0) {
+        if (!complete) {
             return Result.failure(PluginRepositoryProblem(PluginRepositoryProblem.Kind.PARTIAL, downloaded, parseResult.plugins.size, parseResult.failedLists, parseResult.invalidEntries))
         }
-        return Result.success(repo)
+        return Result.success(updatedRepo)
     }
     
     /**
@@ -823,11 +832,8 @@ class PluginManager @Inject constructor(
             }
         }
 
-        val results = enabledScraperList.mapIndexed { index, scraper ->
+        val results = enabledScraperList.map { scraper ->
             async(scraperOrchestrationDispatcher) {
-                if (index > 0) {
-                    kotlinx.coroutines.delay(minOf(index * 20L, 180L))
-                }
                 executeScraperWithSingleFlight(scraper, tmdbId, mediaType, season, episode)
             }
         }.awaitAll()
@@ -918,11 +924,8 @@ class PluginManager @Inject constructor(
         episode: Int?,
         onResult: suspend (ScraperInfo, List<LocalScraperResult>) -> Unit
     ) {
-        scrapers.forEachIndexed { index, scraper ->
+        scrapers.forEach { scraper ->
             launch(scraperOrchestrationDispatcher) {
-                if (index > 0) {
-                    kotlinx.coroutines.delay(minOf(index * 20L, 180L))
-                }
                 try {
                     val results = executeScraperWithSingleFlight(scraper, tmdbId, mediaType, season, episode)
                     if (results.isNotEmpty()) onResult(scraper, results)
@@ -1151,6 +1154,8 @@ class PluginManager @Inject constructor(
                 manifestAdapter.fromJson(body)
             }
             
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e(TAG, "Error fetching manifest: ${e.message}", e)
             null
