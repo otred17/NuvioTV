@@ -84,10 +84,10 @@ internal object WebsiteStreams {
             }).callTimeout(8, TimeUnit.SECONDS).build()
     }
 
-    fun sources(context: Context, sites: Map<String, String>, type: String, id: String, season: Int?, episode: Int?): List<ServerStreamSource> =
+    fun sources(context: Context, sites: Map<String, String>, type: String, id: String, season: Int?, episode: Int?, contentId: String? = null): List<ServerStreamSource> =
         sites.mapNotNull { (name, raw) ->
             if (raw.startsWith("page|")) return@mapNotNull WebsitePages.source(
-                context, name, raw.removePrefix("page|"), type, id, season, episode)
+                context, name, raw.removePrefix("page|"), type, id, season, episode, contentId)
             val url = endpoint(raw, type, id) ?: return@mapNotNull null
             val label = "Website · $name"
             ServerStreamSource(label, false) {

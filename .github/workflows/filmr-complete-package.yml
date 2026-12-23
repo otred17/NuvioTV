@@ -1,8 +1,8 @@
-name: Filmr complete APK package
+name: Filmr website persistence validation
 
 on:
   push:
-    branches: [filmr-full-package-20261224]
+    branches: [filmr-full-package-20261224, filmr-website-persistence-20261224]
   workflow_dispatch:
 
 permissions:
@@ -93,6 +93,11 @@ jobs:
         env:
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
         run: ./gradlew :app:assembleFullDebug --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=768m" -Dkotlin.compiler.execution.strategy=in-process --build-cache --stacktrace
+
+      - name: Verify website registration and matching
+        env:
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+        run: ./gradlew :app:testFullDebugUnitTest --tests 'com.nuvio.tv.data.repository.WebsitePagesTest' --tests 'com.nuvio.tv.data.repository.WebsitePageRequestTest' --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=768m" -Dkotlin.compiler.execution.strategy=in-process --build-cache --stacktrace
 
       - name: Upload Filmr APK
         uses: actions/upload-artifact@v7

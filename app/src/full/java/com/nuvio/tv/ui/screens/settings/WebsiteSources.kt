@@ -19,45 +19,48 @@ internal fun WebsiteSources() {
     var name by remember { mutableStateOf("") }
     var address by remember { mutableStateOf("") }
     var message by remember { mutableStateOf("") }
-    var checking by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     SettingsGroupCard(title = "المواقع المخصصة") {
         SettingsActionRow(title = if (expanded) "إغلاق" else "إدارة مصادر المشاهدة",
-            subtitle = "رابط موقع أو صفحة عمل أو مصدر manifest.json",
+            subtitle = "${sites.size} مصادر محفوظة · رابط موقع أو صفحة عمل أو manifest.json",
             onClick = { expanded = !expanded })
         if (expanded) {
             OutlinedTextField(name, { name = it.take(60) }, singleLine = true,
                 label = { Text("اسم الموقع", color = Color.White) }, textStyle = androidx.compose.ui.text.TextStyle(color = Color.White))
             OutlinedTextField(address, { address = it.take(2048) }, singleLine = true,
                 label = { Text("رابط المصدر", color = Color.White) }, textStyle = androidx.compose.ui.text.TextStyle(color = Color.White))
-            SettingsActionRow(title = if (checking) "جارٍ فحص المصدر…" else "حفظ المصدر", enabled = !checking, subtitle = "استخدم موقعًا مصرحًا به. قد يُرسل عنوان العمل أو معرّفه عند البحث.",
+            SettingsActionRow(title = "حفظ المصدر", subtitle = "استخدم موقعًا مصرحًا به. قد يُرسل عنوان العمل أو معرّفه عند البحث.",
                 onClick = {
                     val url = WebsitePages.normalize(address)
                     val key = name.trim()
                     if (url == null || key.isBlank()) message = "أدخل اسمًا ورابط HTTPS عامًا"
                     else if (sites.size >= 8 && key !in sites) message = "الحد الأقصى 8 مصادر"
                     else {
-                        checking = true
-                        message = ""
+                        // Persist before launching network work: leaving this screen cancels its scope.
+                        val initial = WebsitePages.registrationValue(url) ?: "page|$url"
+                        prefs.edit().putString(key, initial).apply()
+                        sites = WebsiteStreams.saved(context)
+                        name = ""
+                        address = ""
+                        message = "تم حفظ $key. جارٍ التحقق من التوافق…"
                         scope.launch {
                             try {
                                 val saved = WebsitePages.detect(url)
-                                if (saved != null) {
-                                    prefs.edit().putString(key, saved).apply()
-                                    sites = WebsiteStreams.saved(context)
-                                    message = if (saved.startsWith("page|")) "حُفظ الموقع. تظهر الروابط المباشرة عند مطابقة العمل والحلقة." else "تم حفظ مصدر البث."
-                                    if (name.trim() == key) name = ""
-                                    if (WebsitePages.normalize(address) == url) address = ""
-                                } else {
-                                    message = "تعذرت قراءة الصفحة. تحقق من الرابط وأن الصفحة عامة، أو استخدم رابط صفحة العمل."
+                                // A late response must not recreate a removed or edited source.
+                                if (prefs.getString(key, null) == initial) {
+                                    if (saved != null) {
+                                        prefs.edit().putString(key, saved).apply()
+                                        sites = WebsiteStreams.saved(context)
+                                        message = if (saved.startsWith("page|")) "الموقع محفوظ؛ سيبحث التطبيق عن الروابط المتوافقة." else "مصدر البث محفوظ ومتوافق."
+                                    } else {
+                                        message = "الموقع محفوظ، لكن تعذر التحقق من توافقه الآن."
+                                    }
                                 }
                             } catch (e: WebsitePages.SourceAccessDenied) {
                                 message = when (e.status) {
-                                    429 -> "الموقع يحد عدد الطلبات. حاول لاحقًا."
-                                    else -> "الموقع رفض الوصول (${e.status}). لم يُحفظ كمصدر بث."
+                                    429 -> "الموقع محفوظ، لكنه يحد عدد الطلبات. حاول لاحقًا."
+                                    else -> "الموقع محفوظ، لكنه رفض الوصول (${e.status})."
                                 }
-                            } finally {
-                                checking = false
                             }
                         }
                     }

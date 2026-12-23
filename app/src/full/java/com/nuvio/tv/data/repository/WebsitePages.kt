@@ -12,6 +12,11 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.firstOrNull
+import com.nuvio.tv.core.network.NetworkResult
+import com.nuvio.tv.domain.repository.MetaRepository
+import com.nuvio.tv.domain.model.Meta
+import com.nuvio.tv.core.plugin.cloudstream.CloudStreamSeason
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import okhttp3.HttpUrl
@@ -25,12 +30,13 @@ import java.util.concurrent.TimeUnit
 interface WebsiteLookupEntry {
     fun websiteIdentity(): CloudStreamIdentityLookup
     fun websiteTmdb(): TmdbService
+    fun websiteMeta(): MetaRepository
 }
 
 internal object WebsitePages {
     private val slots = Semaphore(4)
     private val client by lazy {
-        WebsiteStreams.client.newBuilder().callTimeout(3200, TimeUnit.MILLISECONDS).build()
+        WebsiteStreams.client.newBuilder().callTimeout(6000, TimeUnit.MILLISECONDS).build()
     }
     // Registration is a user-initiated action; slow public redirects must not
     // inherit the much shorter timeout used by concurrent source searches.
@@ -50,6 +56,13 @@ internal object WebsitePages {
             else -> value
         }
         return WebsiteStreams.publicUrl(secure)?.newBuilder()?.fragment(null)?.build()?.toString()
+    }
+
+    // Choose a storage format without performing any network I/O.
+    internal fun registrationValue(raw: String): String? {
+        val url = WebsiteStreams.publicUrl(raw) ?: return null
+        return if (url.encodedPath.endsWith("/manifest.json")) WebsiteStreams.base(raw)
+        else "page|$url"
     }
 
     internal class SourceAccessDenied(val status: Int) : java.io.IOException("HTTP $status")
@@ -186,7 +199,9 @@ internal object WebsitePages {
             if (movie) continue
             val number = digits.matchEntire(label.map { it.digitToIntOrNull()?.digitToChar() ?: it }.joinToString(""))
                 ?.groupValues?.get(1)?.toIntOrNull()
-            if (parent != null && parent.scope.season == season && number == episode && number != null) return u
+            if (parent != null && number == episode && number != null &&
+                (parent.scope.season == season || (parent.scope.season == null && season == 1 &&
+                    catalog.seasons.filter { it.number > 0 }.map { it.number }.distinct() == listOf(1)))) return u
             val candidate = show(label) ?: (if (parent != null && parent.scope.season == null)
                 show("$heading $label") else null) ?: continue
             val rank = if (candidate.scope.season == season) 2 else 1
@@ -271,21 +286,67 @@ internal object WebsitePages {
         }
     }
 
+    internal fun websiteContentId(id: String, movie: Boolean): String {
+        if (movie) return id
+        val parts = id.split(':')
+        val minimum = if (parts.first().startsWith("tt") || parts.first().toIntOrNull() != null) 1 else 2
+        val count = parts.asReversed().takeWhile { it.toIntOrNull() != null }.size
+        return parts.dropLast(count.coerceAtMost((parts.size - minimum).coerceAtLeast(0))).joinToString(":")
+    }
+
+    internal fun episodeCoordinates(id: String, season: Int?, episode: Int?,
+                                    metaSeason: Int?, metaEpisode: Int?): Pair<Int?, Int?> {
+        val parts = id.split(':')
+        val kitsu = parts.first().equals("kitsu", true)
+        val baseSize = if (parts.first().startsWith("tt") || parts.first().toIntOrNull() != null) 1 else 2
+        val suffix = parts.drop(baseSize)
+        val parsedSeason = if (suffix.size == 2 && !kitsu) suffix[0].toIntOrNull() else null
+        val parsedEpisode = if (suffix.size == 2 || (kitsu && suffix.size == 1)) suffix.last().toIntOrNull() else null
+        return (metaSeason ?: season ?: parsedSeason) to (metaEpisode ?: episode ?: parsedEpisode)
+    }
+
+    private fun catalogFromMeta(meta: Meta): CloudStreamCatalog? {
+        val title = meta.name.trim().takeIf { it.isNotBlank() } ?: return null
+        val seasons = meta.videos.mapNotNull { it.season }.distinct().map { number ->
+            CloudStreamSeason(number, null, null, null)
+        }
+        return CloudStreamCatalog(listOf(title), meta.releaseInfo?.take(4)?.toIntOrNull(), seasons, meta.language)
+    }
+
     fun source(context: Context, name: String, raw: String, type: String, id: String,
-               season: Int?, episode: Int?): ServerStreamSource? {
+               season: Int?, episode: Int?, contentId: String? = null): ServerStreamSource? {
         val root = WebsiteStreams.publicUrl(raw) ?: return null
         val movie = type.equals("movie", true)
         if (!movie && !type.equals("tv",true) && !type.equals("series",true)) return null
-        val parts = id.split(':')
-        val s = season ?: parts.getOrNull(parts.size - 2)?.takeIf { parts.size >= 3 && parts.first() != "kitsu" }?.toIntOrNull()
-        val e = episode ?: parts.lastOrNull()?.takeIf { parts.size >= 3 }?.toIntOrNull()
-        if (!movie && (s == null || e == null || s < 0 || e < 1)) return null
         return ServerStreamSource(name, false) {
             withContext(Dispatchers.IO) {
-                withTimeoutOrNull(12000L) {
+                withTimeoutOrNull(22_000L) {
                     val entry = EntryPointAccessors.fromApplication(context.applicationContext, WebsiteLookupEntry::class.java)
-                    val number = entry.websiteTmdb().ensureTmdbId(id, type) ?: return@withTimeoutOrNull emptyList<Stream>()
-                    val catalog = entry.websiteIdentity().get(number, type) ?: return@withTimeoutOrNull emptyList<Stream>()
+                    val parts = id.split(':')
+                    val kitsu = parts.first().equals("kitsu", true)
+                    val baseId = contentId?.takeIf { it.isNotBlank() } ?: websiteContentId(id, movie)
+                    val cached = entry.websiteMeta().getCachedMeta(type, baseId)
+                    val number = entry.websiteTmdb().ensureTmdbId(id, type, cached?.imdbId)
+                    // Non-TMDB anime IDs must use the actual catalog metadata, not guess an ID or season.
+                    val meta = if (cached != null) cached else if (number == null || kitsu) {
+                        withTimeoutOrNull(5_000L) {
+                            (entry.websiteMeta().getMetaFromAllAddons(type, baseId)
+                                .firstOrNull { it is NetworkResult.Success } as? NetworkResult.Success<Meta>)?.data
+                        }
+                    } else null
+                    val video = meta?.videos?.firstOrNull { it.id == id }
+                    val coordinates = episodeCoordinates(id, season, episode,
+                        video?.season?.takeIf { kitsu || number == null }, video?.episode?.takeIf { kitsu || number == null })
+                    val s = coordinates.first
+                    val e = coordinates.second
+                    if (!movie && (s == null || e == null || s < 0 || e < 1)) return@withTimeoutOrNull emptyList<Stream>()
+                    val catalog = if (kitsu && meta != null) {
+                        // Kitsu episode numbering belongs to its own catalog; never mix it with TMDB seasons.
+                        catalogFromMeta(meta)
+                    } else {
+                        val resolved = number ?: entry.websiteTmdb().ensureTmdbId(id, type, meta?.imdbId)
+                        resolved?.let { entry.websiteIdentity().get(it, type) } ?: meta?.let(::catalogFromMeta)
+                    } ?: return@withTimeoutOrNull emptyList<Stream>()
                     val home = page(root) ?: return@withTimeoutOrNull emptyList<Stream>()
                     var matched: Document? = null
                     fun urls(d: Document): List<String> {

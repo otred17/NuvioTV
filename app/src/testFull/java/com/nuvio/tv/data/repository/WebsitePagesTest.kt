@@ -69,4 +69,25 @@ class WebsitePagesTest {
         assertNotNull(WebsitePages.acceptedFrame("Byse","https://byseqekaho.com/e/1234"))
         assertNull(WebsitePages.acceptedFrame("Firestream","https://firestream.to/login"))
     }
+    @Test fun registrationWithoutNetwork() {
+        assertEquals("page|https://example.org/main", WebsitePages.registrationValue("https://example.org/main"))
+        assertEquals("https://example.org/api", WebsitePages.registrationValue("https://example.org/api/manifest.json"))
+        assertNull(WebsitePages.registrationValue("https://127.0.0.1/main"))
+    }
+
+    @Test fun animeCatalogCoordinates() {
+        assertEquals("kitsu:12345", WebsitePages.websiteContentId("kitsu:12345:12", false))
+        assertEquals("tt1234567", WebsitePages.websiteContentId("tt1234567:2:4", false))
+        assertEquals(2 to 4, WebsitePages.episodeCoordinates("tt1234567:2:4", null, null, null, null))
+        assertEquals(null to 12, WebsitePages.episodeCoordinates("kitsu:12345:12", null, null, null, null))
+        assertEquals(1 to 12, WebsitePages.episodeCoordinates("kitsu:12345:12", null, null, 1, 12))
+        assertEquals(3 to 2, WebsitePages.episodeCoordinates("kitsu:12345:12", null, null, 3, 2))
+    }
+
+    @Test fun singleSeasonEpisodeRoute() {
+        val single = work.copy(seasons = listOf(com.nuvio.tv.core.plugin.cloudstream.CloudStreamSeason(1, 20, 2025, null)))
+        val doc = Jsoup.parse("<h1>Orbit</h1><a href=/ep>الحلقة 4</a>", "https://example.org/")
+        assertEquals("/ep", WebsitePages.route(doc, single, false, 1, 4, emptySet())?.encodedPath)
+        assertNull(WebsitePages.route(doc, work, false, 1, 4, emptySet()))
+    }
 }
