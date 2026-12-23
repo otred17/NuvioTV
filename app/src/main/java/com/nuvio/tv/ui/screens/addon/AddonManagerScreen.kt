@@ -621,6 +621,12 @@ fun AddonManagerScreen(
                     }
                 )
 
+                    // Local websites are managed alongside installed addons without changing
+                    // the account-synchronized addon list or inventing a remote manifest.
+                    if (!viewModel.isReadOnly) {
+                        com.nuvio.tv.ui.screens.settings.WebsiteSources()
+                    }
+
                     val firstAddonToggleRequester = if (!viewModel.isReadOnly) {
                         addonOrderKeys.firstOrNull()?.let(::toggleFocusRequesterFor)
                     } else {
