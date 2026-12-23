@@ -2,10 +2,32 @@ package com.nuvio.tv.core.streams
 
 import com.nuvio.tv.domain.model.Stream
 
+private val standardHeights = setOf(240, 360, 480, 540, 576, 720, 800, 900, 1080, 1440, 2160, 4320)
+
+// Bounded, in-memory only. Re-sort on the next list snapshot, never during a remote key press.
+internal object ObservedHeights {
+    private data class Key(val url: String, val headers: Map<String, String>?)
+    private val values = linkedMapOf<Key, Pair<Int, Long>>()
+    private fun key(stream: Stream) = stream.url?.let { Key(it, stream.behaviorHints?.proxyHeaders?.request) }
+
+    @Synchronized fun record(stream: Stream, height: Int) {
+        val k = key(stream) ?: return
+        values[k] = height to System.nanoTime()
+        if (values.size > 256) values.remove(values.keys.first())
+    }
+
+    @Synchronized fun height(stream: Stream): Int? {
+        val k = key(stream) ?: return null
+        val result = values[k] ?: return null
+        return result.first.takeIf { System.nanoTime() - result.second < 900_000_000_000L }
+    }
+}
+
 internal fun reportedStreamHeight(stream: Stream): Int? =
     stream.quality?.trim()?.toIntOrNull()?.takeIf { it in 100..8640 }
+        ?: stream.qualityValue.takeIf { it in standardHeights }
         ?: MediaQualityParser.reportedHeight(
-            stream.quality, stream.name, stream.title, stream.behaviorHints?.filename,
+            stream.quality, stream.behaviorHints?.filename, stream.title, stream.name, stream.description,
             stream.url?.substringBefore('?')?.substringAfterLast('/')
         )
 
@@ -17,4 +39,4 @@ internal fun <T> stableQualityOrder(items: List<T>, rank: (T) -> Int): List<T> =
 
 /** Display order only. Network detection updates the visible label, not focus or list order. */
 internal fun sortStreamsByQuality(streams: List<Stream>): List<Stream> =
-    stableQualityOrder(streams) { reportedStreamHeight(it) ?: 0 }
+    stableQualityOrder(streams) { reportedStreamHeight(it) ?: ObservedHeights.height(it) ?: 0 }

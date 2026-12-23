@@ -21,6 +21,13 @@ class StreamQualityOrderingTest {
             sortStreamsByQuality(listOf(low, first, unknown, top, second)))
     }
 
+    @Test fun laterSnapshotUsesMeasuredRank() {
+        val low = stream("low", "720p")
+        val detected = stream("test", null).copy(url = "https://example.org/test")
+        ObservedHeights.record(detected, 1080)
+        assertEquals(listOf(detected, low), sortStreamsByQuality(listOf(low, detected)))
+    }
+
     @Test fun snapshotEvaluatesEachRankExactlyOnce() {
         val items = (0 until 1000).toList()
         val counts = IntArray(items.size)

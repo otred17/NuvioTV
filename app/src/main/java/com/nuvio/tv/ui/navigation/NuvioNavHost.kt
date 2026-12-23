@@ -1395,6 +1395,11 @@ private fun PlaybackNavHost(
         }
 
         rootComposable(Screen.Settings.route) {
+            androidx.compose.runtime.CompositionLocalProvider(
+                com.nuvio.tv.ui.screens.settings.LocalWebsitePlayer provides { url: String, title: String ->
+                    navController.navigate(Screen.Player.createRoute(streamUrl = url, title = title))
+                }
+            ) {
             SettingsScreen(
                 showBuiltInHeader = !hideBuiltInHeaders,
                 onNavigateToAddons = { navController.navigate(Screen.AddonManager.route) },
@@ -1411,6 +1416,7 @@ private fun PlaybackNavHost(
                 },
                 onNavigateToWatchParty = { navController.navigate(Screen.WatchParty.createRoute()) }
             )
+            }
         }
 
         composable(

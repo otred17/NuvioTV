@@ -33,7 +33,9 @@ internal fun rememberStreamDisplayNameWithQuality(stream: Stream, fallback: Stri
             delay(750) // don't start probes while searching or during rapid scrolling
             value = try {
                 withTimeoutOrNull(12_000L) {
-                    withContext(Dispatchers.IO) { StreamQualityProbe.detect(stream) }
+                    withContext(Dispatchers.IO) { StreamQualityProbe.detect(stream) }?.also {
+                        com.nuvio.tv.core.streams.ObservedHeights.record(stream, it.height)
+                    }
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled

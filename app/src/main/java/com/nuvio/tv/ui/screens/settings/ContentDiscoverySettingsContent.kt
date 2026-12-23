@@ -141,6 +141,7 @@ private fun ContentDiscoveryHub(
                 title = stringResource(R.string.settings_content_discovery),
                 subtitle = stringResource(R.string.settings_content_discovery_subtitle)
             )
+            WebsiteSources()
             run {
                 val translateContext = androidx.compose.ui.platform.LocalContext.current
                 com.nuvio.tv.core.translate.AutoTranslator.ensureInit(translateContext)

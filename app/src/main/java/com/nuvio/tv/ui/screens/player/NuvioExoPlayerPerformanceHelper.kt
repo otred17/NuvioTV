@@ -270,7 +270,7 @@ object NuvioExoPlayerPerformanceHelper {
      * Builds a [DefaultLoadControl] tuned for Nuvio performance when enabled,
      * or a standard ExoPlayer [DefaultLoadControl] when disabled.
      */
-    fun buildLoadControl(context: Context? = null, chunkOverheadMb: Int = 0): DefaultLoadControl {
+    fun buildLoadControl(context: Context? = null, chunkOverheadMb: Int = 0, torrent: Boolean = false): DefaultLoadControl {
         return if (enabled) {
             val effectiveTargetBufferMb = (targetBufferSizeMb - chunkOverheadMb)
                 .coerceAtLeast(MemoryBudget.MIN_BUFFER_MB)
@@ -299,8 +299,8 @@ object NuvioExoPlayerPerformanceHelper {
                 .setBufferDurationsMs(
                     minBufferMs,
                     maxBufferMs,
-                    bufferForPlaybackMs,
-                    bufferForPlaybackAfterRebufferMs
+                    if (torrent) 4_000.coerceAtMost(minBufferMs) else bufferForPlaybackMs,
+                    if (torrent) 8_000.coerceAtMost(minBufferMs) else bufferForPlaybackAfterRebufferMs
                 )
                 // The byte target has to gate everything the allocator holds, or the back buffer
                 // is charged on top of it and the configured size is not a limit at all.
@@ -314,7 +314,7 @@ object NuvioExoPlayerPerformanceHelper {
                     DefaultLoadControl.DEFAULT_MIN_BUFFER_MS,
                     70_000,
                     DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_MS,
-                    5_000
+                    if (torrent) 8_000 else 5_000
                 )
                 .build()
         }

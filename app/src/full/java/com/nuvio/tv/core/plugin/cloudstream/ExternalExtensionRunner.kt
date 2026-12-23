@@ -397,7 +397,7 @@ class ExternalExtensionRunner @Inject constructor(
         }
 
         val data = withTimeoutOrNull(SEARCH_BUDGET_MS) {
-            val first = trySearch(api, primary)
+            val first = trySearch(api, primary, 8_000L)
             var matched = resolve(first, limit = 2)
             if (matched == null && !first.hostUnreachable && !first.unsupported && loadAttempts < 8) {
                 val queries = buildList {
@@ -416,11 +416,19 @@ class ExternalExtensionRunner @Inject constructor(
                     .filterNot { it.equals(primary, ignoreCase = true) }.take(MAX_ALT_TITLES + 3)
                 // MainAPI objects are third-party mutable instances, not guaranteed thread-safe.
                 for (query in queries) {
-                    val outcome = trySearch(api, query)
+                    val outcome = trySearch(api, query, 6_000L)
                     if (outcome.hostUnreachable || outcome.unsupported) break
                     matched = resolve(outcome)
                     if (matched != null || loadAttempts >= 8) break
                 }
+            }
+            // Revisit a slow primary once, or consider remaining candidates after aliases.
+            if (matched == null && !first.unsupported && loadAttempts < 8) {
+                val remaining = if (first.items == null) {
+                    kotlinx.coroutines.delay(350L)
+                    trySearch(api, primary)
+                } else first
+                matched = resolve(remaining)
             }
             matched
         } ?: return emptyList()
@@ -494,8 +502,8 @@ class ExternalExtensionRunner @Inject constructor(
         val unsupported: Boolean = false // provider didn't implement search()
     )
 
-    private suspend fun trySearch(api: MainAPI, query: String): SearchOutcome = try {
-        val items = withTimeoutOrNull(SEARCH_TIMEOUT_MS) { api.search(query, 1)?.items }
+    private suspend fun trySearch(api: MainAPI, query: String, budgetMs: Long = SEARCH_TIMEOUT_MS): SearchOutcome = try {
+        val items = withTimeoutOrNull(budgetMs) { api.search(query, 1)?.items }
         SearchOutcome(items)
     } catch (e: java.net.UnknownHostException) {
         Log.e(TAG, "SearchBased ${api.name} search(\"$query\") DNS fail: ${e.message}")
