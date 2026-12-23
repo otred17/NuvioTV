@@ -38,5 +38,19 @@ internal fun <T> stableQualityOrder(items: List<T>, rank: (T) -> Int): List<T> =
         .map { it.first }
 
 /** Display order only. Network detection updates the visible label, not focus or list order. */
-internal fun sortStreamsByQuality(streams: List<Stream>): List<Stream> =
-    stableQualityOrder(streams) { reportedStreamHeight(it) ?: ObservedHeights.height(it) ?: 0 }
+private val seedLabel = Regex("(?:👤|🌱|\\bseeders?\\s*[:=]?|\\bseeds\\s*[:=]?)\\s*([0-9]{1,7})(?![0-9])", RegexOption.IGNORE_CASE)
+
+internal fun reportedSeedCount(stream: Stream): Int? {
+    if (!stream.isTorrent()) return null
+    return sequenceOf(stream.description, stream.title, stream.name)
+        .filterNotNull().mapNotNull { seedLabel.find(it)?.groupValues?.get(1)?.toIntOrNull() }
+        .firstOrNull()
+}
+
+internal fun sortStreamsByQuality(streams: List<Stream>): List<Stream> {
+    data class Ranked(val stream: Stream, val height: Int, val seeds: Int)
+    return streams.map {
+        Ranked(it, ObservedHeights.height(it) ?: reportedStreamHeight(it) ?: 0, reportedSeedCount(it) ?: -1)
+    }.sortedWith(compareByDescending<Ranked> { it.height }.thenByDescending { it.seeds })
+        .map { it.stream }
+}

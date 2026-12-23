@@ -31,9 +31,45 @@ internal object WebsiteStreams {
     fun endpoint(raw: String, type: String, id: String): String? {
         val t = if (type.equals("tv", true)) "series" else type.lowercase(java.util.Locale.ROOT)
         if (t !in setOf("movie", "series") || id.isBlank() || id.length > 250) return null
-        if (t == "series" && !Regex(".*:[0-9]+:[0-9]+").matches(id)) return null
+        if (t == "series" && !isEpisodeId(id)) return null
         return base(raw)?.toHttpUrlOrNull()?.newBuilder()?.addPathSegment("stream")
             ?.addPathSegment(t)?.addPathSegment("$id.json")?.build()?.toString()
+    }
+
+    // Kitsu uses an absolute episode ID, IMDb uses season and episode.
+    internal fun isEpisodeId(id: String): Boolean =
+        Regex("tt[0-9]+:[0-9]+:[1-9][0-9]*").matches(id) ||
+            Regex("kitsu:[0-9]+:[1-9][0-9]*", RegexOption.IGNORE_CASE).matches(id) ||
+            Regex(".+:[0-9]+:[1-9][0-9]*").matches(id)
+
+    internal fun hasStreamResource(manifest: JSONObject): Boolean {
+        val resources = manifest.optJSONArray("resources") ?: return false
+        return (0 until resources.length()).any { i ->
+            when (val item = resources.opt(i)) {
+                is String -> item == "stream"
+                is JSONObject -> item.optString("name") == "stream"
+                else -> false
+            }
+        }
+    }
+
+    // A normal website is not an API. Never mark an unverified source as working.
+    suspend fun validateSource(raw: String): Boolean = withContext(Dispatchers.IO) {
+        val url = base(raw)?.toHttpUrlOrNull()?.newBuilder()?.addPathSegment("manifest.json")
+            ?.build() ?: return@withContext false
+        try {
+            client.newCall(Request.Builder().url(url).header("Accept", "application/json").build())
+                .execute().use { response ->
+                    if (!response.isSuccessful) return@withContext false
+                    val source = response.body?.source() ?: return@withContext false
+                    if (source.request(131_073L)) return@withContext false
+                    hasStreamResource(JSONObject(source.readUtf8()))
+                }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            false
+        }
     }
 
     private val client by lazy {

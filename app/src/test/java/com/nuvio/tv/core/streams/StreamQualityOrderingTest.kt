@@ -21,6 +21,13 @@ class StreamQualityOrderingTest {
             sortStreamsByQuality(listOf(low, first, unknown, top, second)))
     }
 
+    @Test fun explicitTorrentSeedsBreakQualityTies() {
+        val scarce = stream("a", "4K").copy(infoHash = "a".repeat(40), description = "👤 1")
+        val available = stream("b", "4K").copy(infoHash = "b".repeat(40), description = "Seeders: 47")
+        val lower = stream("c", "1080p").copy(infoHash = "c".repeat(40), description = "Seeders: 99")
+        assertEquals(listOf(available, scarce, lower), sortStreamsByQuality(listOf(scarce, lower, available)))
+    }
+
     @Test fun laterSnapshotUsesMeasuredRank() {
         val low = stream("low", "720p")
         val detected = stream("test", null).copy(url = "https://example.org/test")

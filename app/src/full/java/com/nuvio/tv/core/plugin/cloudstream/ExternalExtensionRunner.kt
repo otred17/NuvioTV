@@ -349,7 +349,7 @@ class ExternalExtensionRunner @Inject constructor(
                 loadAttempts++
                 onStep("Checking candidate: ${result.name}")
                 val response = try {
-                    withTimeoutOrNull(10_000L) { api.load(url) }
+                    withTimeoutOrNull(if (limit <= 2) 6_000L else 10_000L) { api.load(url) }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {

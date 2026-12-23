@@ -149,7 +149,7 @@ class TorrentService @Inject constructor(
         return try {
             phase.set("ensure_engine")
             val magnetUri = buildMagnetUri(infoHash, (DefaultTorrentTrackers + trackers).distinct())
-            val resolvedEngine = ensureEngine()
+            val resolvedEngine = ensureEngine(forPlayback = true)
             activeEngine = resolvedEngine
             val payloadDownloadBaseline = resolvedEngine.stats.value.totalPayloadDownloadBytes
             ensureCurrentGeneration(generation)
@@ -316,12 +316,14 @@ class TorrentService @Inject constructor(
         }
     }
 
-    private suspend fun ensureEngine(): NuvioEngine {
+    private suspend fun ensureEngine(forPlayback: Boolean = false): NuvioEngine {
         val settings = torrentSettings.settings.first()
         val configurationKey = EngineConfigurationKey(
             uploadEnabled = settings.enableUpload,
             torrentProfile = settings.torrentProfile,
-            cacheSize = settings.cacheSize
+            cacheSize = if (forPlayback && context.cacheDir.usableSpace < 512L * 1024 * 1024) {
+                TorrentCacheSize.MEMORY_ONLY
+            } else settings.cacheSize
         )
         engine?.takeIf { engineConfigurationKey == configurationKey }?.let { return it }
 

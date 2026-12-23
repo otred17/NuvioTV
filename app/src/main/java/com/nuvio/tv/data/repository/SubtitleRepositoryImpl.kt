@@ -90,8 +90,17 @@ class SubtitleRepositoryImpl @Inject constructor(
                             val matched = withTimeoutOrNull(if (hasMetadata) 8_000L else PER_ADDON_TIMEOUT_MS) {
                                 fetchSubtitlesFromAddon(addon, type, id, videoId, videoHash, videoSize, filename)
                             }.orEmpty()
-                            if (matched.isEmpty() && hasMetadata) {
-                                fetchSubtitlesFromAddon(addon, type, id, videoId, null, null, null)
+                            if (hasMetadata && (matched.isEmpty() || matched.none { subtitle ->
+                                    val lang = subtitle.lang.trim().lowercase().replace('_', '-')
+                                    lang == "ar" || lang == "ara" || lang == "arabic" ||
+                                        lang.startsWith("ar-") || lang.startsWith("ara-") ||
+                                        lang in setOf("عربي", "العربية", "عربية")
+                                })) {
+                                // Keep successful matches even if the optional plain-ID request times out.
+                                val plain = withTimeoutOrNull(7_000L) {
+                                    fetchSubtitlesFromAddon(addon, type, id, videoId, null, null, null)
+                                }.orEmpty()
+                                (matched + plain).distinctBy { it.url to it.lang }
                             } else matched
                         }
                     } catch (e: CancellationException) {
