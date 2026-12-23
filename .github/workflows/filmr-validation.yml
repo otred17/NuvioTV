@@ -2,7 +2,7 @@ name: Filmr isolated playback validation
 
 on:
   push:
-    branches: [filmr-validation-20261224]
+    branches: [filmr-network-validation-20261224]
   workflow_dispatch:
 
 permissions:
@@ -92,10 +92,15 @@ jobs:
       - name: Verify packaged playback fixture
         run: test -s app/src/androidTest/assets/filmr-playback-fixture.mp4
 
-      - name: Build Filmr fullDebug APK and run unit tests
+      - name: Build Filmr fullDebug APK and instrumentation APK
         env:
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
-        run: ./gradlew :app:assembleFullDebug :app:assembleFullDebugAndroidTest :app:testFullDebugUnitTest -Pdebuggable=true --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=768m" -Dkotlin.compiler.execution.strategy=in-process --build-cache --stacktrace
+        run: ./gradlew :app:assembleFullDebug :app:assembleFullDebugAndroidTest -Pdebuggable=true --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=768m" -Dkotlin.compiler.execution.strategy=in-process --build-cache --stacktrace
+
+      - name: Run unit tests independently of emulator validation
+        id: unit_tests
+        continue-on-error: true
+        run: ./gradlew :app:testFullDebugUnitTest -Pdebuggable=true --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=768m" --build-cache --stacktrace
 
       - name: Upload test APKs (not a release)
         uses: actions/upload-artifact@v7
@@ -130,6 +135,8 @@ jobs:
           TARGET=$("$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/aapt" dump badging "$TEST" | sed -n "s/^package: name='\([^']*\)'.*/\1/p" | head -1)
           adb shell am instrument -w -r -e class com.nuvio.tv.ui.screens.player.WebsitePlaybackInstrumentedTest#rendersPackagedFixture "$TARGET/androidx.test.runner.AndroidJUnitRunner" | tee "$RUNNER_TEMP/playback.log"
           grep -q 'OK (1 test)' "$RUNNER_TEMP/playback.log"
+          adb shell am instrument -w -r -e class com.nuvio.tv.ui.screens.player.WebsitePlaybackInstrumentedTest#rendersAuthorizedHttpsStream -e testMediaUrl 'https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_ts/master.m3u8' -e testMediaType hls "$TARGET/androidx.test.runner.AndroidJUnitRunner" | tee "$RUNNER_TEMP/public-hls.log"
+          grep -q 'OK (1 test)' "$RUNNER_TEMP/public-hls.log"
       - name: Save emulator diagnostic logs
         if: always()
         run: adb logcat -d > "$RUNNER_TEMP/logcat.txt" || true
@@ -140,7 +147,12 @@ jobs:
           name: Filmr-validation-logs
           path: |
             ${{ runner.temp }}/playback.log
+            ${{ runner.temp }}/public-hls.log
             ${{ runner.temp }}/logcat.txt
             ${{ runner.temp }}/emulator.log
             app/build/test-results/
           if-no-files-found: warn
+
+      - name: Fail validation if unit tests failed
+        if: always() && steps.unit_tests.outcome == 'failure'
+        run: exit 1

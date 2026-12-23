@@ -32,6 +32,11 @@ internal object WebsitePages {
     private val client by lazy {
         WebsiteStreams.client.newBuilder().callTimeout(3200, TimeUnit.MILLISECONDS).build()
     }
+    // Registration is a user-initiated action; slow public redirects must not
+    // inherit the much shorter timeout used by concurrent source searches.
+    private val registrationClient by lazy {
+        WebsiteStreams.client.newBuilder().callTimeout(10, TimeUnit.SECONDS).build()
+    }
     private val media = setOf("mp4","m3u8","mpd","webm","mkv","m4v")
     private val coordinate = Regex("""(?iu)(?:s|season\s*|الموسم\s*)([0-9]{1,3})[\s._-]*(?:e|episode\s*|الحلقة\s*)([0-9]{1,5})(?![0-9])""")
     private val yearTag = Regex("""\(((?:19|20)[0-9]{2})\)""")
@@ -47,23 +52,26 @@ internal object WebsitePages {
         return WebsiteStreams.publicUrl(secure)?.newBuilder()?.fragment(null)?.build()?.toString()
     }
 
+    internal class SourceAccessDenied(val status: Int) : java.io.IOException("HTTP $status")
+
     private suspend fun page(start: HttpUrl, registering: Boolean = false): Document? = slots.withPermit {
         var url = start
+        val http = if (registering) registrationClient else client
         repeat(3) {
             currentCoroutineContext().ensureActive()
-            val next: HttpUrl = client.newCall(Request.Builder().url(url).header("Accept","text/html,application/xhtml+xml").build())
-                .execute().use { r ->
-                    if (r.isRedirect) return@use r.header("Location")?.let { url.resolve(it) }
-                    if (!r.isSuccessful) return@withPermit null
-                    val body = r.body ?: return@withPermit null
-                    if (body.contentType()?.subtype !in setOf("html","xhtml+xml")) return@withPermit null
-                    val source = body.source()
-                    if (source.request(786433L)) return@withPermit null
-                    return@withPermit Jsoup.parse(source.readByteArray().inputStream(),
-                        body.contentType()?.charset()?.name(), url.toString())
-                } ?: return@withPermit null
-            if ((!registering && next.host != start.host) || WebsiteStreams.publicUrl(next.toString()) == null) return@withPermit null
-            url = next
+            val result = WebsitePageRequest.fetch(http, url)
+            if (result.status in setOf(401, 403, 429)) {
+                if (registering) throw SourceAccessDenied(result.status)
+                return@withPermit null
+            }
+            if (result.status in 300..399) {
+                val next = result.location?.let { url.resolve(it) } ?: return@withPermit null
+                if ((!registering && next.host != start.host) || WebsiteStreams.publicUrl(next.toString()) == null) return@withPermit null
+                url = next
+            } else {
+                val data = result.html ?: return@withPermit null
+                return@withPermit Jsoup.parse(data.inputStream(), result.charset, url.toString())
+            }
         }
         null
     }
@@ -75,11 +83,13 @@ internal object WebsitePages {
             return@withContext api?.takeIf { WebsiteStreams.validateSource(it) }
         }
         try {
-            val document = page(url, registering = true)
+            val document = withTimeoutOrNull(18_000L) { page(url, registering = true) }
             if (document != null && document.selectFirst("video, form, a[href], [itemprop=contentUrl], meta[property=og:video]") != null) {
                 "page|${document.location()}"
             } else api?.takeIf { WebsiteStreams.validateSource(it) }
-        } catch (e: CancellationException) { throw e } catch (_: Exception) { api?.takeIf { WebsiteStreams.validateSource(it) } }
+        } catch (e: CancellationException) { throw e }
+        catch (e: SourceAccessDenied) { throw e }
+        catch (_: Exception) { api?.takeIf { WebsiteStreams.validateSource(it) } }
     }
 
     internal fun matches(text: String, catalog: CloudStreamCatalog, movie: Boolean, season: Int?, episode: Int?): Boolean {

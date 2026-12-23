@@ -51,6 +51,11 @@ internal fun WebsiteSources() {
                                 } else {
                                     message = "تعذرت قراءة الصفحة. تحقق من الرابط وأن الصفحة عامة، أو استخدم رابط صفحة العمل."
                                 }
+                            } catch (e: WebsitePages.SourceAccessDenied) {
+                                message = when (e.status) {
+                                    429 -> "الموقع يحد عدد الطلبات. حاول لاحقًا."
+                                    else -> "الموقع رفض الوصول (${e.status}). لم يُحفظ كمصدر بث."
+                                }
                             } finally {
                                 checking = false
                             }
