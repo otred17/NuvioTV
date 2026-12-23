@@ -89,10 +89,8 @@ jobs:
           python3 native/usenet/scripts/fetch_prebuilts.py
           python3 native/usenet/scripts/check_prebuilts.py
 
-      - name: Generate authorized playback fixture
-        run: |
-          mkdir -p app/src/androidTest/assets
-          ffmpeg -hide_banner -loglevel error -f lavfi -i testsrc2=size=320x180:rate=25 -f lavfi -i sine=frequency=440 -t 8 -c:v libx264 -pix_fmt yuv420p -c:a aac -movflags +faststart app/src/androidTest/assets/filmr-playback-fixture.mp4
+      - name: Verify packaged playback fixture
+        run: test -s app/src/androidTest/assets/filmr-playback-fixture.mp4
 
       - name: Build Filmr fullDebug APK and run unit tests
         env:
