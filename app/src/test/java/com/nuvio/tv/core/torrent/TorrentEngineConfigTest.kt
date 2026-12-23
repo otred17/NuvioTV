@@ -63,6 +63,17 @@ class TorrentEngineConfigTest {
     }
 
     @Test
+    fun `disk budget reserves free space and falls back on low space`() {
+        val mib = 1024L * 1024L
+        assertEquals(512L * mib, effectiveTorrentDiskBytes(2048L * mib, 1024L * mib, 0))
+        assertEquals(0L, effectiveTorrentDiskBytes(2048L * mib, 100L * mib, 0))
+        val config = buildTorrentEngineConfig(File("state"), File("cache"), true,
+            TorrentProfile.BALANCED, TorrentCacheSize.GB_2, 128L * mib, 0)
+        assertEquals(NuvioStorageMode.Memory, config.storageMode)
+        assertEquals(0L, config.diskCacheCapacityBytes)
+    }
+
+    @Test
     fun `memory storage capacity follows device memory within bounds`() {
         val gib = 1024L * 1024L * 1024L
         assertEquals(256L * 1024L * 1024L, torrentMemoryStorageCapacityBytes(2L * gib, lowRamDevice = false))

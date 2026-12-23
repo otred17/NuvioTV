@@ -14,12 +14,13 @@ internal fun buildTorrentEngineConfig(
     uploadEnabled: Boolean,
     torrentProfile: TorrentProfile,
     cacheSize: TorrentCacheSize,
-    memoryStorageCapacityBytes: Long
+    memoryStorageCapacityBytes: Long,
+    effectiveDiskBytes: Long = cacheSize.bytes
 ): NuvioEngineConfig = NuvioEngineConfig(
     dataDirectory = stateDirectory,
     cacheDirectory = cacheDirectory,
-    diskCacheCapacityBytes = cacheSize.bytes,
-    storageMode = if (cacheSize == TorrentCacheSize.MEMORY_ONLY) {
+    diskCacheCapacityBytes = if (cacheSize.bytes > 0 && effectiveDiskBytes < 128L * 1024 * 1024) 0L else effectiveDiskBytes,
+    storageMode = if (cacheSize == TorrentCacheSize.MEMORY_ONLY || (cacheSize.bytes > 0 && effectiveDiskBytes < 128L * 1024 * 1024)) {
         NuvioStorageMode.Memory
     } else {
         NuvioStorageMode.Disk
@@ -41,6 +42,9 @@ internal fun buildTorrentEngineConfig(
 private const val MiB = 1024L * 1024L
 internal const val MinTorrentMemoryStorageBytes = 128L * MiB
 internal const val MaxTorrentMemoryStorageBytes = 512L * MiB
+
+internal fun effectiveTorrentDiskBytes(requested: Long, free: Long, used: Long): Long =
+    requested.coerceAtMost((free.coerceAtLeast(0L) - 512L * MiB).coerceAtLeast(0L) + used.coerceAtLeast(0L))
 
 internal fun torrentMemoryStorageCapacityBytes(totalMemoryBytes: Long, lowRamDevice: Boolean): Long =
     if (lowRamDevice) {

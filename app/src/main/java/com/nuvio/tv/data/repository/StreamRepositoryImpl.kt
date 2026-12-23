@@ -109,7 +109,8 @@ class StreamRepositoryImpl @Inject constructor(
         val groupPluginsByRepository: Boolean,
         val pluginRepositories: List<PluginRepository>,
         val debridSettings: DebridSettings,
-        val usenetSources: UsenetSourceConfiguration
+        val usenetSources: UsenetSourceConfiguration,
+        val websites: Map<String, String>
     )
 
     override fun getStreamsFromAllAddons(
@@ -156,7 +157,9 @@ class StreamRepositoryImpl @Inject constructor(
                         emptyList()
                     } else {
                         serverStreams.sources(type, videoId, season, episode, forceRefresh,
-                            sourceConfiguration.debridSettings)
+                            sourceConfiguration.debridSettings) + if (!isNativeServerRequest && !preferredPluginOnly) {
+                            WebsiteStreams.sources(sourceConfiguration.websites, type, videoId)
+                        } else emptyList()
                     },
                     priorityBingeGroup = priorityBingeGroup,
                     preferredPluginOnly = preferredPluginOnly,
@@ -208,7 +211,7 @@ class StreamRepositoryImpl @Inject constructor(
                 .toString(),
             usenetConfiguration = Json.encodeToString(sourceConfiguration.usenetSources).sha256(),
             serverRevision = serverStreams.revision
-        ),
+        ) + sourceConfiguration.websites.toString().sha256(),
         searchMode = when {
             continuePluginOnly -> "continuePluginOnly"
             preferredPluginOnly -> "preferredPluginOnly"
@@ -247,7 +250,8 @@ class StreamRepositoryImpl @Inject constructor(
                 groupPluginsByRepository = groupPluginsByRepository,
                 pluginRepositories = pluginRepositories,
                 debridSettings = debridSettings,
-                usenetSources = usenetSources
+                usenetSources = usenetSources,
+                websites = WebsiteStreams.saved(context)
             )
         }
     }

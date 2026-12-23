@@ -343,7 +343,11 @@ class TorrentService @Inject constructor(
                 uploadEnabled = configurationKey.uploadEnabled,
                 torrentProfile = configurationKey.torrentProfile,
                 cacheSize = configurationKey.cacheSize,
-                memoryStorageCapacityBytes = memoryStorageCapacityBytes()
+                memoryStorageCapacityBytes = memoryStorageCapacityBytes(),
+                effectiveDiskBytes = effectiveTorrentDiskBytes(
+                    configurationKey.cacheSize.bytes, cacheDirectory.usableSpace,
+                    runCatching { measureTorrentPayloadBytes(cacheDirectory) }.getOrDefault(0L)
+                )
             )
         ).also { created ->
             engine = created

@@ -46,12 +46,15 @@ class SubtitleRepositoryImpl @Inject constructor(
     ): List<Subtitle> = withContext(Dispatchers.IO) {
         if (ServerItemRef.isServerId(id) || ServerItemRef.isServerId(videoId)) return@withContext emptyList()
         val requestType = canonicalSubtitleType(type)
+        if (requestType == "series" && videoId.isNullOrBlank()) return@withContext emptyList()
         val startedAtMs = System.currentTimeMillis()
         Log.d(TAG, "Fetching subtitles for type=$requestType, id=$id, videoId=$videoId")
         
         // Get installed addons
         val addons = try {
             addonRepository.getInstalledAddons().first().enabledAddons()
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e(TAG, "Failed to get installed addons", e)
             return@withContext emptyList()
@@ -60,7 +63,7 @@ class SubtitleRepositoryImpl @Inject constructor(
         // Filter addons that support subtitles resource
         val subtitleAddons = addons.filter { addon ->
             addon.resources.any { resource ->
-                isSubtitleResource(resource.name) && supportsType(addon, resource, requestType, id)
+                isSubtitleResource(resource.name) && supportsType(addon, resource, requestType, videoId?.takeIf { it.isNotBlank() } ?: id)
             }
         }
         
@@ -83,7 +86,13 @@ class SubtitleRepositoryImpl @Inject constructor(
                     val addonStartMs = System.currentTimeMillis()
                     val subtitles = try {
                         withTimeoutOrNull(PER_ADDON_TIMEOUT_MS) {
-                            fetchSubtitlesFromAddon(addon, type, id, videoId, videoHash, videoSize, filename)
+                            val hasMetadata = videoHash != null || videoSize != null || filename != null
+                            val matched = withTimeoutOrNull(if (hasMetadata) 8_000L else PER_ADDON_TIMEOUT_MS) {
+                                fetchSubtitlesFromAddon(addon, type, id, videoId, videoHash, videoSize, filename)
+                            }.orEmpty()
+                            if (matched.isEmpty() && hasMetadata) {
+                                fetchSubtitlesFromAddon(addon, type, id, videoId, null, null, null)
+                            } else matched
                         }
                     } catch (e: CancellationException) {
                         throw e
@@ -215,6 +224,8 @@ class SubtitleRepositoryImpl @Inject constructor(
                 }
                 NetworkResult.Loading -> emptyList()
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e(TAG, "Exception fetching subtitles from ${addon.name}", e)
             emptyList()

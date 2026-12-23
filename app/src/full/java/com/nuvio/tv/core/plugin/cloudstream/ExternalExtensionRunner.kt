@@ -330,6 +330,7 @@ class ExternalExtensionRunner @Inject constructor(
         val primary = titles.firstOrNull() ?: return emptyList()
         onStep("Identity: $primary (${titles.size} aliases); target S${requestedSeason}E${episode}")
         val seenUrls = mutableSetOf<String>()
+        val retryableLoads = mutableSetOf<String>()
         var loadAttempts = 0
         suspend fun resolve(outcome: SearchOutcome, limit: Int = 8): String? {
             val ranked = outcome.items.orEmpty().mapNotNull { result ->
@@ -348,7 +349,7 @@ class ExternalExtensionRunner @Inject constructor(
                 loadAttempts++
                 onStep("Checking candidate: ${result.name}")
                 val response = try {
-                    withTimeoutOrNull(LOAD_TIMEOUT_MS) { api.load(url) }
+                    withTimeoutOrNull(10_000L) { api.load(url) }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -357,7 +358,11 @@ class ExternalExtensionRunner @Inject constructor(
                 } catch (e: Error) {
                     Log.w(TAG, "CloudStream load linkage failure: ${api.name}: ${e.javaClass.simpleName}")
                     null
-                } ?: continue
+                }
+                if (response == null) {
+                    if (retryableLoads.add(url)) seenUrls.remove(url)
+                    continue
+                }
                 // Recheck loaded title. A provider can redirect its search result
                 // to a different show or season; never trust a search title alone.
                 val loadedMatch = CloudStreamCatalogMatcher.matchTitle(
@@ -397,10 +402,11 @@ class ExternalExtensionRunner @Inject constructor(
         }
 
         val data = withTimeoutOrNull(SEARCH_BUDGET_MS) {
-            val first = trySearch(api, primary, 8_000L)
+            val first = trySearch(api, primary, 10_000L)
             var matched = resolve(first, limit = 2)
             if (matched == null && !first.hostUnreachable && !first.unsupported && loadAttempts < 8) {
                 val queries = buildList {
+                    addAll(titles.drop(1).take(2))
                     if (!movie && requestedSeason != null && requestedSeason > 1) {
                         add("$primary Season $requestedSeason")
                         titles.firstOrNull { it.any { char -> char in '\u0600'..'\u06FF' } }?.let {

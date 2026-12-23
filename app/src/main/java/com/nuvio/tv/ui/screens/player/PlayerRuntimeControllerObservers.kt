@@ -35,8 +35,18 @@ internal fun PlayerRuntimeController.buildSubtitleFetchRequest(): SubtitleFetchR
     return SubtitleFetchRequest(
         type = type.lowercase(),
         id = id,
-        videoId = currentVideoId
+        videoId = subtitleVideoId(type, id, currentVideoId, currentSeason, currentEpisode)
     )
+}
+
+internal fun subtitleVideoId(type: String, id: String, videoId: String?, season: Int?, episode: Int?): String? {
+    // Never request a series root as if it were an episode.
+    val series = type.equals("series", true) || type.equals("tv", true)
+    if (!series) return videoId?.takeIf { it.isNotBlank() } ?: id
+    if (!videoId.isNullOrBlank() && videoId != id) return videoId
+    if (season != null && season >= 0 && episode != null && episode > 0 &&
+        Regex("tt[0-9]+").matches(id)) return "$id:$season:$episode"
+    return null
 }
 
 internal suspend fun PlayerRuntimeController.fetchAddonSubtitlesNow(
@@ -51,8 +61,12 @@ internal suspend fun PlayerRuntimeController.fetchAddonSubtitlesNow(
     _uiState.update { it.copy(installedSubtitleAddonOrder = installedAddonOrder) }
 
     // Compute hash lazily for providers that support OpenSubtitles-style matching.
-    if (currentVideoHash == null && currentStreamUrl.isNotBlank()) {
-        val result = OpenSubtitlesHasher.compute(currentStreamUrl, currentHeaders)
+    if (!isTorrentStream && currentVideoHash == null && currentStreamUrl.startsWith("http")) {
+        val result = withTimeoutOrNull(5_000L) {
+            val client = PlayerPlaybackNetworking.createHttpClient(currentHeaders).newBuilder()
+                .callTimeout(1500, java.util.concurrent.TimeUnit.MILLISECONDS).build()
+            OpenSubtitlesHasher.compute(currentStreamUrl, currentHeaders, client)
+        }
         if (result != null) {
             currentVideoHash = result.hash
             if (currentVideoSize == null) currentVideoSize = result.fileSize
@@ -125,7 +139,8 @@ internal fun PlayerRuntimeController.fetchAddonSubtitles() {
         return
     }
 
-    scope.launch {
+    addonSubtitleFetchJob?.cancel()
+    addonSubtitleFetchJob = scope.launch {
         _uiState.update {
             it.copy(
                 isLoadingAddonSubtitles = true,
@@ -172,6 +187,8 @@ internal fun PlayerRuntimeController.fetchAddonSubtitles() {
                 subtitleTracks = _uiState.value.subtitleTracks
             )
             tryAutoSelectPreferredSubtitleFromAvailableTracks()
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
         } catch (e: Exception) {
             _uiState.update {
                 it.copy(

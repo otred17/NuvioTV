@@ -471,6 +471,7 @@ class PlayerRuntimeController(
     internal var partyPreviousKey: String? = null
     internal var hidePlayerEngineSwitchInfoJob: Job? = null
     internal var hideSubtitleDelayOverlayJob: Job? = null
+    internal var addonSubtitleFetchJob: Job? = null
     internal var subtitleAutoSyncLoadJob: Job? = null
     internal var automaticSubtitleSyncJob: Job? = null // AutoSync hook
     internal var autoSyncRunIdCounter: Long = 0L // AutoSync hook
