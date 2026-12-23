@@ -8,6 +8,7 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.graphics.Color
 import com.nuvio.tv.data.repository.WebsiteStreams
 import kotlinx.coroutines.launch
+import com.nuvio.tv.data.repository.WebsitePages
 
 @Composable
 internal fun WebsiteSources() {
@@ -22,16 +23,16 @@ internal fun WebsiteSources() {
     val scope = rememberCoroutineScope()
     SettingsGroupCard(title = "المواقع المخصصة") {
         SettingsActionRow(title = if (expanded) "إغلاق" else "إدارة مصادر المشاهدة",
-            subtitle = "مصادر HTTPS متوافقة مع واجهة stream JSON العامة",
+            subtitle = "رابط موقع أو صفحة عمل أو مصدر manifest.json",
             onClick = { expanded = !expanded })
         if (expanded) {
             OutlinedTextField(name, { name = it.take(60) }, singleLine = true,
                 label = { Text("اسم الموقع", color = Color.White) }, textStyle = androidx.compose.ui.text.TextStyle(color = Color.White))
             OutlinedTextField(address, { address = it.take(2048) }, singleLine = true,
                 label = { Text("رابط المصدر", color = Color.White) }, textStyle = androidx.compose.ui.text.TextStyle(color = Color.White))
-            SettingsActionRow(title = if (checking) "جارٍ فحص المصدر…" else "حفظ المصدر", enabled = !checking, subtitle = "استخدم مصدرًا مصرحًا به. يُرسل معرف العمل للمصدر عند البحث. الحفظ محلي فقط.",
+            SettingsActionRow(title = if (checking) "جارٍ فحص المصدر…" else "حفظ المصدر", enabled = !checking, subtitle = "استخدم موقعًا مصرحًا به. قد يُرسل عنوان العمل أو معرّفه عند البحث.",
                 onClick = {
-                    val url = WebsiteStreams.base(address)
+                    val url = WebsitePages.normalize(address)
                     val key = name.trim()
                     if (url == null || key.isBlank()) message = "أدخل اسمًا ورابط HTTPS عامًا"
                     else if (sites.size >= 8 && key !in sites) message = "الحد الأقصى 8 مصادر"
@@ -40,14 +41,15 @@ internal fun WebsiteSources() {
                         message = ""
                         scope.launch {
                             try {
-                                if (WebsiteStreams.validateSource(url)) {
-                                    prefs.edit().putString(key, url).apply()
+                                val saved = WebsitePages.detect(url)
+                                if (saved != null) {
+                                    prefs.edit().putString(key, saved).apply()
                                     sites = WebsiteStreams.saved(context)
-                                    message = "تم التحقق من واجهة البث وحفظ المصدر. ظهور السيرفرات يعتمد على توفر العمل."
+                                    message = if (saved.startsWith("page|")) "حُفظ الموقع. تظهر الروابط المباشرة عند مطابقة العمل والحلقة." else "تم حفظ مصدر البث."
                                     if (name.trim() == key) name = ""
-                                    if (WebsiteStreams.base(address) == url) address = ""
+                                    if (WebsitePages.normalize(address) == url) address = ""
                                 } else {
-                                    message = "تعذر التحقق من واجهة البث. الموقع العادي غير مدعوم؛ استخدم رابط manifest.json لمصدر مصرح به."
+                                    message = "تعذرت قراءة الصفحة. تحقق من الرابط وأن الصفحة عامة، أو استخدم رابط صفحة العمل."
                                 }
                             } finally {
                                 checking = false
@@ -55,7 +57,8 @@ internal fun WebsiteSources() {
                         }
                     }
                 })
-            sites.forEach { (key, url) ->
+            sites.forEach { (key, stored) ->
+                val url = stored.removePrefix("page|")
                 SettingsActionRow(title = key, subtitle = url, onClick = { name = key; address = url })
                 SettingsActionRow(title = "إزالة $key", subtitle = null, onClick = {
                     prefs.edit().remove(key).apply()

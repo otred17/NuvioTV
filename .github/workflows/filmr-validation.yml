@@ -1,0 +1,148 @@
+name: Filmr isolated playback validation
+
+on:
+  push:
+    branches: [filmr-validation-20261224]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: filmr-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  full-debug-build:
+    name: Build and verify Filmr test APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+
+      - name: Prepare local properties
+        env:
+          NUVIO_SUPABASE_URL: ${{ secrets.NUVIO_SUPABASE_URL }}
+          NUVIO_SUPABASE_ANON_KEY: ${{ secrets.NUVIO_SUPABASE_ANON_KEY }}
+          NUVIO_SUPABASE_FALLBACK_URL: ${{ secrets.NUVIO_SUPABASE_FALLBACK_URL }}
+        run: |
+          python3 - <<'PYCODE'
+          import os
+          from pathlib import Path
+          from urllib.parse import urlsplit
+
+          keys = ("NUVIO_SUPABASE_URL", "NUVIO_SUPABASE_ANON_KEY", "NUVIO_SUPABASE_FALLBACK_URL")
+          values = {key: os.environ.get(key, "").strip() for key in keys}
+          for key in keys[:2]:
+              if not values[key]:
+                  raise SystemExit(f"Missing repository secret: {key}")
+          for key in (keys[0], keys[2]):
+              if values[key]:
+                  url = urlsplit(values[key])
+                  if url.scheme != "https" or not url.hostname or url.username or url.password or url.query or url.fragment:
+                      raise SystemExit(f"Invalid HTTPS backend URL: {key}")
+          if values[keys[1]].startswith("sb_secret_"):
+              raise SystemExit("Use a publishable/anon key, never a server secret key")
+          for key, value in values.items():
+              if any(ord(c) < 32 or ord(c) > 126 for c in value):
+                  raise SystemExit(f"Invalid characters in {key}")
+          Path("local.properties").touch()
+          Path("local.dev.properties").touch()
+          with Path("local.dev.properties").open("a", encoding="ascii") as out:
+              for key, value in values.items():
+                  if value:
+                      escaped = value.replace(chr(92), chr(92) * 2)
+                      out.write(f"\n{key}={escaped}\n")
+          print("Authentication build configuration present (values hidden)")
+          PYCODE
+
+      - name: Prepare CI signing config
+        run: |
+          keytool -genkeypair \
+            -v \
+            -keystore "$RUNNER_TEMP/ci-debug.jks" \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -dname "CN=Android Debug,O=Android,C=US" \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000
+
+          {
+            echo "NUVIO_RELEASE_STORE_FILE=$RUNNER_TEMP/ci-debug.jks"
+            echo "NUVIO_RELEASE_KEY_ALIAS=androiddebugkey"
+            echo "NUVIO_RELEASE_KEY_PASSWORD=android"
+            echo "NUVIO_RELEASE_STORE_PASSWORD=android"
+          } >> "$GITHUB_ENV"
+
+      - name: Verify Android native sidecars
+        run: |
+          python3 native/usenet/scripts/fetch_prebuilts.py
+          python3 native/usenet/scripts/check_prebuilts.py
+
+      - name: Generate authorized playback fixture
+        run: |
+          mkdir -p app/src/androidTest/assets
+          ffmpeg -hide_banner -loglevel error -f lavfi -i testsrc2=size=320x180:rate=25 -f lavfi -i sine=frequency=440 -t 8 -c:v libx264 -pix_fmt yuv420p -c:a aac -movflags +faststart app/src/androidTest/assets/filmr-playback-fixture.mp4
+
+      - name: Build Filmr fullDebug APK and run unit tests
+        env:
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+        run: ./gradlew :app:assembleFullDebug :app:assembleFullDebugAndroidTest :app:testFullDebugUnitTest -Pdebuggable=true --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=768m" -Dkotlin.compiler.execution.strategy=in-process --build-cache --stacktrace
+
+      - name: Upload test APKs (not a release)
+        uses: actions/upload-artifact@v7
+        with:
+          name: Filmr-validation-APK
+          path: app/build/outputs/apk/**/*.apk
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          test -r /dev/kvm && test -w /dev/kvm
+
+      - name: Run playback on Android emulator
+        timeout-minutes: 20
+        run: |
+          sdkmanager "platform-tools" "emulator" "system-images;android-30;google_apis;x86_64"
+          echo no | avdmanager create avd -n filmr-test -k "system-images;android-30;google_apis;x86_64" --force
+          "$ANDROID_HOME/emulator/emulator" -avd filmr-test -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2048 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          timeout 300 adb wait-for-device
+          timeout 300 bash -c 'until [[ $(adb shell getprop sys.boot_completed | tr -d "\r") = 1 ]]; do sleep 5; done'
+          adb shell input keyevent 82
+          adb logcat -c
+          APP=$(find app/build/outputs/apk/full/debug -name '*x86_64*.apk' -print -quit)
+          TEST=$(find app/build/outputs/apk/androidTest -name '*.apk' -print -quit)
+          test -n "$APP" && test -n "$TEST"
+          adb install -r "$APP"
+          adb install -r "$TEST"
+          TARGET=$("$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/aapt" dump badging "$TEST" | sed -n "s/^package: name='\([^']*\)'.*/\1/p" | head -1)
+          adb shell am instrument -w -r -e class com.nuvio.tv.ui.screens.player.WebsitePlaybackInstrumentedTest#rendersPackagedFixture "$TARGET/androidx.test.runner.AndroidJUnitRunner" | tee "$RUNNER_TEMP/playback.log"
+          grep -q 'OK (1 test)' "$RUNNER_TEMP/playback.log"
+      - name: Save emulator diagnostic logs
+        if: always()
+        run: adb logcat -d > "$RUNNER_TEMP/logcat.txt" || true
+      - name: Upload playback diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Filmr-validation-logs
+          path: |
+            ${{ runner.temp }}/playback.log
+            ${{ runner.temp }}/logcat.txt
+            ${{ runner.temp }}/emulator.log
+            app/build/test-results/
+          if-no-files-found: warn

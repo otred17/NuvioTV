@@ -72,7 +72,7 @@ internal object WebsiteStreams {
         }
     }
 
-    private val client by lazy {
+    internal val client by lazy {
         OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
             .dns(object : okhttp3.Dns {
                 override fun lookup(hostname: String) = okhttp3.Dns.SYSTEM.lookup(hostname).also { ips ->
@@ -84,8 +84,10 @@ internal object WebsiteStreams {
             }).callTimeout(8, TimeUnit.SECONDS).build()
     }
 
-    fun sources(sites: Map<String, String>, type: String, id: String): List<ServerStreamSource> =
+    fun sources(context: Context, sites: Map<String, String>, type: String, id: String, season: Int?, episode: Int?): List<ServerStreamSource> =
         sites.mapNotNull { (name, raw) ->
+            if (raw.startsWith("page|")) return@mapNotNull WebsitePages.source(
+                context, name, raw.removePrefix("page|"), type, id, season, episode)
             val url = endpoint(raw, type, id) ?: return@mapNotNull null
             val label = "Website · $name"
             ServerStreamSource(label, false) {
