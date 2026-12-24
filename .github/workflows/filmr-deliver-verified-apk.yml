@@ -1,0 +1,127 @@
+name: Filmr verified APK delivery
+
+on:
+  push:
+    branches: [filmr-performance-apk-delivery-20261224]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: filmr-debug-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  full-debug-build:
+    name: Build Filmr fullDebug APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout exact tested source
+        uses: actions/checkout@v4
+        with:
+          ref: a34c6c72eac9c739c52e1b62b8dc76bdc841e1e4
+          fetch-depth: 1
+
+      - name: Verify source revision
+        run: test "$(git rev-parse HEAD)" = 'a34c6c72eac9c739c52e1b62b8dc76bdc841e1e4'
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+
+      - name: Prepare local properties
+        env:
+          NUVIO_SUPABASE_URL: ${{ secrets.NUVIO_SUPABASE_URL }}
+          NUVIO_SUPABASE_ANON_KEY: ${{ secrets.NUVIO_SUPABASE_ANON_KEY }}
+          NUVIO_SUPABASE_FALLBACK_URL: ${{ secrets.NUVIO_SUPABASE_FALLBACK_URL }}
+        run: |
+          python3 - <<'PYCODE'
+          import os
+          from pathlib import Path
+          from urllib.parse import urlsplit
+
+          keys = ("NUVIO_SUPABASE_URL", "NUVIO_SUPABASE_ANON_KEY", "NUVIO_SUPABASE_FALLBACK_URL")
+          values = {key: os.environ.get(key, "").strip() for key in keys}
+          for key in keys[:2]:
+              if not values[key]:
+                  raise SystemExit(f"Missing repository secret: {key}")
+          for key in (keys[0], keys[2]):
+              if values[key]:
+                  url = urlsplit(values[key])
+                  if url.scheme != "https" or not url.hostname or url.username or url.password or url.query or url.fragment:
+                      raise SystemExit(f"Invalid HTTPS backend URL: {key}")
+          if values[keys[1]].startswith("sb_secret_"):
+              raise SystemExit("Use a publishable/anon key, never a server secret key")
+          for key, value in values.items():
+              if any(ord(c) < 32 or ord(c) > 126 for c in value):
+                  raise SystemExit(f"Invalid characters in {key}")
+          Path("local.properties").touch()
+          Path("local.dev.properties").touch()
+          with Path("local.dev.properties").open("a", encoding="ascii") as out:
+              for key, value in values.items():
+                  if value:
+                      escaped = value.replace(chr(92), chr(92) * 2)
+                      out.write(f"\n{key}={escaped}\n")
+          print("Authentication build configuration present (values hidden)")
+          PYCODE
+
+      - name: Prepare CI signing config
+        run: |
+          keytool -genkeypair \
+            -v \
+            -keystore "$RUNNER_TEMP/ci-debug.jks" \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -dname "CN=Android Debug,O=Android,C=US" \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000
+
+          {
+            echo "NUVIO_RELEASE_STORE_FILE=$RUNNER_TEMP/ci-debug.jks"
+            echo "NUVIO_RELEASE_KEY_ALIAS=androiddebugkey"
+            echo "NUVIO_RELEASE_KEY_PASSWORD=android"
+            echo "NUVIO_RELEASE_STORE_PASSWORD=android"
+          } >> "$GITHUB_ENV"
+
+      - name: Verify Android native sidecars
+        run: |
+          python3 native/usenet/scripts/fetch_prebuilts.py
+          python3 native/usenet/scripts/check_prebuilts.py
+
+      - name: Build complete ARMv7 package with original debug settings
+        env:
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+        run: ./gradlew :app:assembleFullDebug --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=768m" -Dkotlin.compiler.execution.strategy=in-process --build-cache --stacktrace
+
+      - name: Validate signed ARMv7 APK and publish private draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          APK=$(find app/build/outputs/apk/full/debug -name '*armeabi-v7a*.apk' -print -quit)
+          test -s "$APK"
+          SDK_TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          "$SDK_TOOLS/apksigner" verify --verbose "$APK"
+          "$SDK_TOOLS/aapt" dump badging "$APK" | grep -E "^package:|^native-code:"
+          python3 - "$APK" <<'PY'
+          import sys, zipfile
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              assert z.testzip() is None
+              assert "AndroidManifest.xml" in z.namelist()
+              assert any(n.startswith("lib/armeabi-v7a/") for n in z.namelist())
+          PY
+          mkdir -p "$RUNNER_TEMP/filmr-delivery"
+          cp "$APK" "$RUNNER_TEMP/filmr-delivery/Filmr-Performance-ARMv7.apk"
+          cd "$RUNNER_TEMP/filmr-delivery"
+          sha256sum Filmr-Performance-ARMv7.apk > Filmr-Performance-ARMv7.apk.sha256
+          TAG="filmr-performance-tested-${GITHUB_RUN_ID}"
+          gh release create "$TAG" Filmr-Performance-ARMv7.apk Filmr-Performance-ARMv7.apk.sha256 --draft --target 'a34c6c72eac9c739c52e1b62b8dc76bdc841e1e4' --title "Filmr verified ARMv7 package" --notes "Exact source revision a34c6c72eac9c739c52e1b62b8dc76bdc841e1e4. Kotlin targeted regression and Media3 playback passed in Actions run 51598063279; original ARMv7 build succeeded there but Actions artifact quota prevented delivery. Rebuilt and APK signature verified; real torrent throughput and piece priority not tested."
+          gh release view "$TAG" --json url,isDraft,assets
