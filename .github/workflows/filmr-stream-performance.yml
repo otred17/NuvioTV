@@ -94,6 +94,45 @@ jobs:
         with:
           packages: 'platform-tools emulator system-images;android-30;google_apis;x86_64'
 
+      - name: Verify AVD and boot emulator before Gradle
+        timeout-minutes: 38
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          command -v avdmanager
+          command -v adb
+          test -x "$ANDROID_HOME/emulator/emulator"
+          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/filmr-avds"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -n filmr-test -p "$ANDROID_AVD_HOME/filmr-test.avd" -k "system-images;android-30;google_apis;x86_64" --force
+          test -s "$ANDROID_AVD_HOME/filmr-test.avd/config.ini"
+          printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-30\n' "$ANDROID_AVD_HOME/filmr-test.avd" > "$ANDROID_AVD_HOME/filmr-test.ini"
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx filmr-test
+          ACCEL=off
+          if [ -e /dev/kvm ]; then
+            sudo chmod 0666 /dev/kvm
+            if [ -r /dev/kvm ] && [ -w /dev/kvm ]; then ACCEL=auto; fi
+          fi
+          "$ANDROID_HOME/emulator/emulator" -avd filmr-test -accel "$ACCEL" -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -memory 1536 -cores 2 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          EMULATOR_PID=$!
+          trap 'tail -80 "$RUNNER_TEMP/emulator.log" || true; adb devices || true' ERR
+          for attempt in $(seq 1 180); do
+            kill -0 "$EMULATOR_PID" || { tail -80 "$RUNNER_TEMP/emulator.log"; exit 1; }
+            if adb devices | grep -qE 'emulator.*device$'; then break; fi
+            sleep 5
+          done
+          timeout 30 adb wait-for-device
+          timeout 900 bash -c 'until [[ $(adb shell getprop sys.boot_completed | tr -d "\r") = 1 ]]; do sleep 5; done'
+          adb shell input keyevent 82
+          adb logcat -c
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+
       - name: Generate silent playback fixture
         run: |
           mkdir -p app/src/androidTest/assets
@@ -112,20 +151,9 @@ jobs:
       - name: Test actual Filmr media playback on emulator
         timeout-minutes: 35
         run: |
-          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
-          export ANDROID_AVD_HOME="$RUNNER_TEMP/filmr-avds"
-          mkdir -p "$ANDROID_AVD_HOME"
-          echo no | avdmanager create avd -n filmr-test -p "$ANDROID_AVD_HOME/filmr-test.avd" -k "system-images;android-30;google_apis;x86_64" --force
-          printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-30\n' "$ANDROID_AVD_HOME/filmr-test.avd" > "$ANDROID_AVD_HOME/filmr-test.ini"
-          ACCEL=off
-          if [ -e /dev/kvm ]; then
-            sudo chmod 0666 /dev/kvm
-            if [ -r /dev/kvm ] && [ -w /dev/kvm ]; then ACCEL=auto; fi
-          fi
-          emulator -avd filmr-test -accel "$ACCEL" -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -memory 1536 -cores 2 > "$RUNNER_TEMP/emulator.log" 2>&1 &
-          timeout 900 adb wait-for-device
-          timeout 900 bash -c 'until [[ $(adb shell getprop sys.boot_completed | tr -d "\r") = 1 ]]; do sleep 5; done'
-          adb shell input keyevent 82
+          set -euo pipefail
+          timeout 30 adb wait-for-device
+          timeout 30 adb shell getprop sys.boot_completed | grep -q 1
           APP=$(find app/build/outputs/apk/full/debug -name '*x86_64*.apk' -print -quit)
           TEST=$(find app/build/outputs/apk/androidTest -name '*.apk' -print -quit)
           test -n "$APP" && test -n "$TEST"
@@ -139,6 +167,12 @@ jobs:
         env:
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
         run: ./gradlew :app:assembleFullDebug --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=768m" -Dkotlin.compiler.execution.strategy=in-process --build-cache --stacktrace
+
+      - name: Print emulator diagnostics
+        if: always()
+        run: |
+          tail -80 "$RUNNER_TEMP/emulator.log" || true
+          adb devices || true
 
       - name: Upload Filmr APK
         uses: actions/upload-artifact@v7
