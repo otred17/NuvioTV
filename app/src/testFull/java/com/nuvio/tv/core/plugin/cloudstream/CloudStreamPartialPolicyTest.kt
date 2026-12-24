@@ -20,4 +20,31 @@ class CloudStreamPartialPolicyTest {
         assertEquals(listOf(1, 2, 3, 8), updates.take(4))
         assertTrue(updates.size <= 22)
     }
+    @Test fun foregroundReceivesAlreadyFoundLinksFromPrefetch() {
+        val replay = CloudStreamPartialReplay<List<String>>()
+        replay.publish(listOf("first"))
+        val seen = mutableListOf<List<String>>()
+        val stop = replay.subscribe { seen.add(it) }
+        assertEquals(listOf(listOf("first")), seen)
+        replay.publish(listOf("first", "second"))
+        assertEquals(listOf("first", "second"), seen.last())
+        stop()
+        replay.publish(listOf("first", "second", "third"))
+        assertEquals(2, seen.size)
+    }
+
+    @Test fun collectorsAreIndependentAndLateJoinerGetsLatestSnapshot() {
+        val replay = CloudStreamPartialReplay<Int>()
+        val first = mutableListOf<Int>()
+        val second = mutableListOf<Int>()
+        val closeFirst = replay.subscribe { first.add(it) }
+        replay.publish(1)
+        replay.publish(2)
+        val closeSecond = replay.subscribe { second.add(it) }
+        closeFirst()
+        replay.publish(3)
+        closeSecond()
+        assertEquals(listOf(1, 2), first)
+        assertEquals(listOf(2, 3), second)
+    }
 }
