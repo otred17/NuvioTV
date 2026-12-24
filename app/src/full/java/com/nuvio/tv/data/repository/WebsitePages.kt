@@ -70,7 +70,9 @@ internal object WebsitePages {
     internal suspend fun page(start: HttpUrl, registering: Boolean = false): Document? = slots.withPermit {
         var url = start
         val http = if (registering) registrationClient else client
-        repeat(3) {
+        val visited = mutableSetOf<HttpUrl>()
+        repeat(if (registering) 6 else 3) {
+            if (!visited.add(url)) return@withPermit null
             currentCoroutineContext().ensureActive()
             val result = WebsitePageRequest.fetch(http, url)
             if (result.status in setOf(401, 403, 429)) {
@@ -347,11 +349,35 @@ internal object WebsitePages {
                         val resolved = number ?: entry.websiteTmdb().ensureTmdbId(id, type, meta?.imdbId)
                         resolved?.let { entry.websiteIdentity().get(it, type) } ?: meta?.let(::catalogFromMeta)
                     } ?: return@withTimeoutOrNull emptyList<Stream>()
-                    val home = page(root) ?: return@withTimeoutOrNull emptyList<Stream>()
+                    // The user may leave settings before URL registration resolves a redirect.
+                    // Only resolve the supplied root here. Keep work queries on the final origin.
+                    val home = page(root, registering = true) ?: return@withTimeoutOrNull emptyList<Stream>()
+                    val origin = WebsiteStreams.publicUrl(home.location()) ?: return@withTimeoutOrNull emptyList<Stream>()
+                    if (origin.host != root.host && (root.topPrivateDomain() == null ||
+                        root.topPrivateDomain() != origin.topPrivateDomain()) &&
+                        !(root.host == "qeseh.net" && origin.host == "qesset.net")) {
+                        return@withTimeoutOrNull emptyList<Stream>()
+                    }
                     var matched: Document? = null
-                    fun urls(d: Document): List<String> {
-                        if (root.host == "web6.topcinema.fan" && headingMatches(d,catalog,movie,s,e) && d.selectFirst("a.watch[href]") != null) matched = d
-                        return links(d,catalog,movie,s,e)
+                    suspend fun urls(d: Document): List<String> {
+                        if (!headingMatches(d, catalog, movie, s, e)) return emptyList()
+                        val direct = links(d, catalog, movie, s, e)
+                        if (direct.isNotEmpty()) return direct
+                        if (origin.host == "web6.topcinema.fan" && d.selectFirst("a.watch[href]") != null) {
+                            matched = d
+                            return emptyList()
+                        }
+                        // Only follow a first-party watch page tied to this verified detail path.
+                        val detail = WebsiteStreams.publicUrl(d.location()) ?: return emptyList()
+                        val path = detail.encodedPath.trimEnd('/')
+                        if (path.isEmpty() || path.endsWith("/watch")) return emptyList()
+                        val watch = d.select("a[href]").asSequence()
+                            .filter { it.closest("aside, footer, nav, .related, .ads, .recommendations") == null }
+                            .mapNotNull { WebsiteStreams.publicUrl(it.absUrl("href")) }
+                            .firstOrNull { it.host == origin.host && it.encodedPath.trimEnd('/') == "$path/watch" }
+                            ?: return emptyList()
+                        val player = page(watch) ?: return emptyList()
+                        return links(player, catalog, movie, s, e)
                     }
                     val seen = mutableSetOf(home.location())
                     var results = urls(home)
@@ -372,7 +398,7 @@ internal object WebsitePages {
                         val form = input?.closest("form")
                         if (input != null && form != null && form.attr("method").ifBlank { "get" }.equals("get",true)) {
                             val action = WebsiteStreams.publicUrl(form.absUrl("action").ifBlank { home.location() })
-                            if (action != null && action.host == root.host) {
+                            if (action != null && action.host == origin.host) {
                                 val titles = catalog.titles.filter { it.isNotBlank() }
                                 for (title in listOfNotNull(titles.firstOrNull { t -> t.any { it in 'A'..'Z' || it in 'a'..'z' } },
                                     titles.firstOrNull { t -> t.any { it in 'ء'..'ي' } }, titles.firstOrNull()).distinct().take(2)) {

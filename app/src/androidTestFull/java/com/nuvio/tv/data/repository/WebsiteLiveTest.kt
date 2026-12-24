@@ -38,7 +38,18 @@ class WebsiteLiveTest {
             catch (e: WebsitePages.SourceAccessDenied) { error("$name HTTP " + e.status) }
         val site = detected ?: saved ?: initial
         val url = requireNotNull(WebsiteStreams.publicUrl(site.removePrefix("page|")))
-        val doc = WebsitePages.page(url, registering = true) ?: error("$name could not read root after redirects")
+        val doc = WebsitePages.page(url, registering = true) ?: run {
+            var cursor = url
+            val trace = mutableListOf<String>()
+            repeat(6) {
+                val response = WebsitePageRequest.fetch(WebsiteStreams.client,cursor)
+                trace += cursor.host + "=" + response.status + "/" + (response.html?.size ?: 0)
+                val next = response.location?.let { cursor.resolve(it) }?.let { WebsiteStreams.publicUrl(it.toString()) }
+                    ?: error("$name unavailable: " + trace.joinToString())
+                cursor = next
+            }
+            error("$name redirect chain: " + trace.joinToString())
+        }
         val labels = doc.select("a[href]").asSequence().filter {
             it.closest("aside,footer,nav,.ads") == null &&
             WebsiteStreams.publicUrl(it.absUrl("href"))?.host == WebsiteStreams.publicUrl(doc.location())?.host
