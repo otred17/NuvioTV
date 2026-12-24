@@ -737,8 +737,9 @@ class StreamRepositoryImpl @Inject constructor(
     private fun LocalScraperResult.toPluginStream(scraper: ScraperInfo, addonName: String): Stream {
         val baseTitle = title.takeIf { it.isNotBlank() }
         val baseName = name?.takeIf { it.isNotBlank() }
-        val quality = quality?.takeIf { it.isNotBlank() }
-        val qualityLabel = quality ?: context.getString(com.nuvio.tv.R.string.stream_quality_unknown)
+        val quality = quality?.takeIf { it.isNotBlank() && it.trim().lowercase() !in setOf("unknown", "unknown quality", "غير معروف", "0", "-1") }
+        val inferredHeight = com.nuvio.tv.core.streams.MediaQualityParser.reportedHeight(quality, baseTitle, baseName, url?.substringBefore('?')?.substringAfterLast('/'))
+        val qualityLabel = inferredHeight?.let { "${it}p" } ?: quality ?: context.getString(com.nuvio.tv.R.string.stream_quality_unknown)
         val displayName = buildString {
             append(baseName ?: baseTitle ?: scraper.name)
             if (!toString().contains(qualityLabel)) {
@@ -769,7 +770,7 @@ class StreamRepositoryImpl @Inject constructor(
             ytId = null,
             externalUrl = null,
             quality = quality,
-            qualityValue = parseQualityValue(quality),
+            qualityValue = inferredHeight ?: parseQualityValue(quality),
             subtitles = subtitles,
             declaredType = type
         )

@@ -576,8 +576,8 @@ class ExternalExtensionRunner @Inject constructor(
 
     /**
      * Many CloudStream extractors invoke callbacks while other hosts are still
-     * resolving. Publish the first valid link only, then one final snapshot.
-     * This bounds UI churn and avoids repeatedly copying subtitle payloads.
+     * resolving. Publish a bounded series of intermediate snapshots; the final
+     * snapshot still replaces all partial metadata, including subtitles.
      */
     private fun collectAndPublishLink(
         link: ExtractorLink,
@@ -591,10 +591,10 @@ class ExternalExtensionRunner @Inject constructor(
         synchronized(links) {
             if (!acceptingLinks.get() || links.size >= MAX_PROVIDER_LINKS || links.any { it.url == link.url }) return
             links.add(link)
-            if (links.size == 1) {
+            if (shouldPublishCloudStreamPartial(links.size)) {
                 try {
                     val knownSubtitles = synchronized(subtitles) { subtitles.toList() }.toDomainSubtitles(provider)
-                    onPartial(listOf(link.toLocalScraperResult(provider, knownSubtitles)))
+                    onPartial(links.map { it.toLocalScraperResult(provider, knownSubtitles) })
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (e: Exception) {

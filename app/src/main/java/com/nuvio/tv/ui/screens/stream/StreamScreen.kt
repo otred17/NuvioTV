@@ -893,7 +893,7 @@ private fun RightStreamSection(
         }
     }
     LaunchedEffect(isLoading, firstStreamKey, userMovedFromFirstResult, firstResultFocusAssigned) {
-        if (!isLoading && firstStreamKey != null && !userMovedFromFirstResult && !firstResultFocusAssigned) {
+        if (firstStreamKey != null && !userMovedFromFirstResult && !firstResultFocusAssigned) {
             firstResultFocusAssigned = true
             firstStreamFocusRequestId += 1
         }
@@ -1015,10 +1015,10 @@ private fun RightStreamSection(
                     contentAlignment = Alignment.Center
                 ) {
                     when {
-                        sharedStream == null && isLoading -> {
+                        sharedStream == null && streams.isEmpty() && isLoading -> {
                             LoadingState(showAddonLogo = showAddonLogo)
                         }
-                        sharedStream == null && error != null -> {
+                        sharedStream == null && streams.isEmpty() && error != null -> {
                             ErrorState(
                                 message = error,
                                 onRetry = onRetry
@@ -1432,12 +1432,11 @@ private fun StreamCard(
     val context = LocalContext.current
     val density = LocalDensity.current
     val unknownStreamLabel = stringResource(R.string.stream_unknown)
-    val streamName = rememberStreamDisplayNameWithQuality(stream, unknownStreamLabel, allowQualityProbe)
+    var isFocused by remember { mutableStateOf(false) }
+    val streamName = rememberStreamDisplayNameWithQuality(stream, unknownStreamLabel, allowQualityProbe || isFocused)
     val streamDescription = remember(stream) { stream.getDisplayDescription() }
     val hasBadges = stream.badges.isNotEmpty() || (showFileSizeBadges && stream.behaviorHints?.videoSize != null) || reserveBadgeSpace
     val cardShape = RoundedCornerShape(NuvioTheme.radii.md)
-
-    var isFocused by remember { mutableStateOf(false) }
 
     // Track whether badges transitioned from empty to non-empty while this
     // card was composed. If they did, we animate. If the card enters

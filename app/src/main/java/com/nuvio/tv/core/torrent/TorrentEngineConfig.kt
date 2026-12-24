@@ -44,7 +44,11 @@ internal const val MinTorrentMemoryStorageBytes = 128L * MiB
 internal const val MaxTorrentMemoryStorageBytes = 512L * MiB
 
 internal fun effectiveTorrentDiskBytes(requested: Long, free: Long, used: Long): Long =
-    requested.coerceAtMost((free.coerceAtLeast(0L) - 512L * MiB).coerceAtLeast(0L) + used.coerceAtLeast(0L))
+    requested.coerceAtLeast(0L).let { cap ->
+        val reusable = used.coerceIn(0L, cap)
+        val newSpace = (free.coerceAtLeast(0L) - 512L * MiB).coerceAtLeast(0L)
+        reusable + newSpace.coerceAtMost(cap - reusable)
+    }
 
 internal fun torrentMemoryStorageCapacityBytes(totalMemoryBytes: Long, lowRamDevice: Boolean): Long =
     if (lowRamDevice) {

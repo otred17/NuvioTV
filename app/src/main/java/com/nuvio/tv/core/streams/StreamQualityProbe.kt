@@ -117,14 +117,15 @@ internal object StreamQualityProbe {
                 try {
                     withTimeoutOrNull(10_000L) {
                         val head = sample(stream, "bytes=0-${LIMIT - 1}", LIMIT) ?: return@withTimeoutOrNull null
-                        head.declaredQuality ?: head.bytes.takeIf { it.size < LIMIT || head.size == it.size.toLong() }?.let { MediaQualityParser.hls(it) ?: MediaQualityParser.dash(it) }
+                        head.bytes.takeIf { it.size < LIMIT || head.size == it.size.toLong() }?.let { MediaQualityParser.hls(it) ?: MediaQualityParser.dash(it) }
                             ?: MediaQualityParser.matroska(head.bytes)
                             ?: MediaQualityParser.mp4(head.bytes)
-                            ?: if (MediaQualityParser.isMp4(head.bytes) && head.partial &&
+                            ?: (if (MediaQualityParser.isMp4(head.bytes) && head.partial &&
                                 (head.size ?: 0) > LIMIT) {
                                 sample(stream, "bytes=-$TAIL_LIMIT", TAIL_LIMIT)?.takeIf { it.partial }
-                                    ?.let { it.declaredQuality ?: MediaQualityParser.mp4(it.bytes, allowTail = true) }
-                            } else null
+                                    ?.let { MediaQualityParser.mp4(it.bytes, allowTail = true) }
+                            } else null)
+                            ?: head.declaredQuality
                     }
                 } catch (e: CancellationException) {
                     throw e
@@ -195,17 +196,14 @@ internal object StreamQualityProbe {
                         val total = contentRange?.substringAfterLast('/')?.toLongOrNull()
                         val declared = MediaQualityParser.contentDispositionHeight(it.header("Content-Disposition"))
                             ?: MediaQualityParser.reportedHeight(target.pathSegments.lastOrNull())
-                        if (declared != null) return@use SampleResponse(Sample(
-                            byteArrayOf(), total, it.code == 206, MediaQuality(declared)
-                        ))
-                        val body = it.body ?: return@use SampleResponse()
+                        val body = it.body ?: return@use SampleResponse(Sample(byteArrayOf(), total, it.code == 206, declared?.let { height -> MediaQuality(height) }))
                         val source = body.source()
                         val buffer = okio.Buffer()
                         while (buffer.size < byteLimit) {
                             val n = source.read(buffer, byteLimit.toLong() - buffer.size)
                             if (n <= 0L) break
                         }
-                        SampleResponse(Sample(buffer.readByteArray(), total, it.code == 206))
+                        SampleResponse(Sample(buffer.readByteArray(), total, it.code == 206, declared?.let { height -> MediaQuality(height) }))
                     }
                 } catch (_: Exception) { SampleResponse() }
                 if (continuation.isActive) continuation.resume(result)

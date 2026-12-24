@@ -74,6 +74,14 @@ class TorrentEngineConfigTest {
     }
 
     @Test
+    fun `disk budget reuses payload without allocating beyond available space`() {
+        val mib = 1024L * 1024L
+        assertEquals(768L * mib, effectiveTorrentDiskBytes(2048L * mib, 768L * mib, 512L * mib))
+        assertEquals(2048L * mib, effectiveTorrentDiskBytes(2048L * mib, Long.MAX_VALUE, Long.MAX_VALUE))
+        assertEquals(0L, effectiveTorrentDiskBytes(-1L, 1024L * mib, 0L))
+    }
+
+    @Test
     fun `memory storage capacity follows device memory within bounds`() {
         val gib = 1024L * 1024L * 1024L
         assertEquals(256L * 1024L * 1024L, torrentMemoryStorageCapacityBytes(2L * gib, lowRamDevice = false))

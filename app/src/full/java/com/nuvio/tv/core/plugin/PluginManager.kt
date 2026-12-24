@@ -874,7 +874,9 @@ class PluginManager @Inject constructor(
             Log.d(TAG, "Trying preferred plugin first: ${preferred.name}")
             preloadDexExtractors(listOf(preferred))
             val results = try {
-                executeScraperWithSingleFlight(preferred, tmdbId, mediaType, season, episode)
+                executeScraperWithSingleFlight(preferred, tmdbId, mediaType, season, episode) { partial ->
+                    trySend(preferred to partial)
+                }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
@@ -915,7 +917,7 @@ class PluginManager @Inject constructor(
             .map { it.id }
         if (allDexIds.isEmpty()) return
         withContext(Dispatchers.IO) {
-            externalExtensionLoader.ensureExtractorsLoaded(allDexIds)
+            externalExtensionLoader.ensureExtractorsLoaded((scrapers.map { it.id } + allDexIds).distinct())
         }
     }
 

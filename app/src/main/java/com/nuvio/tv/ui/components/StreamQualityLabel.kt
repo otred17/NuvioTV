@@ -28,8 +28,8 @@ internal fun rememberStreamDisplayNameWithQuality(stream: Stream, fallback: Stri
     // Final plugin callbacks may update subtitle metadata; keep the quality job
     // alive when the URL and request headers are unchanged.
     val measured by produceState<MediaQuality?>(null, stream.url, stream.behaviorHints?.proxyHeaders?.request, reported, allowProbe) {
-        value = null
-        if (reported == null && allowProbe) {
+        value = if (reported == null) withContext(Dispatchers.IO) { StreamQualityProbe.cached(stream) } else null
+        if (reported == null && allowProbe && value == null) {
             delay(750) // don't start probes while searching or during rapid scrolling
             value = try {
                 withTimeoutOrNull(12_000L) {
