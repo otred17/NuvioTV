@@ -1,0 +1,59 @@
+name: Check public site metadata
+on:
+  push:
+    branches: [filmr-public-site-check-20261224]
+    paths: ['.github/workflows/filmr-public-check.yml']
+permissions: {}
+jobs:
+  metadata:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Inspect public page formats without credentials
+        run: |
+          python3 - <<'PY'
+          from urllib.request import urlopen,build_opener,HTTPRedirectHandler
+          from urllib.parse import urlsplit,urljoin
+          from html.parser import HTMLParser
+          import re
+          class Parser(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.items=[]
+              def handle_starttag(self,tag,attrs):
+                  self.items.append((tag,dict(attrs)))
+          hosts=['web12236x.faselhdx.buzz','4l.whkz7j5.shop','witanime.site','qeseh.net','web6.topcinema.fan']
+          def allowed(url):
+              p=urlsplit(url)
+              return p.scheme=='https' and p.port in (None,443) and (p.hostname in hosts+['qesset.net','www.qesset.net'] or re.fullmatch(r'web[0-9]+\.topcinema\.fan',p.hostname or ''))
+          class Redirect(HTTPRedirectHandler):
+              def redirect_request(self,req,fp,code,msg,h,newurl):
+                  if not allowed(newurl): return None
+                  return super().redirect_request(req,fp,code,msg,h,newurl)
+          def inspect(url,level):
+              if not allowed(url): return
+              with build_opener(Redirect).open(url,timeout=10) as page:
+                  html=page.read(1000000).decode('utf-8','replace')
+                  base=page.geturl()
+              parser=Parser()
+              parser.feed(html)
+              print(level,urlsplit(base).hostname,len(html),flush=True)
+              candidates=[]
+              for tag,a in parser.items:
+                  ref=a.get('href') or ''
+                  cls=a.get('class') or ''
+                  if tag=='a' and ref and not ref.startswith('#'):
+                      dest=urljoin(base,ref)
+                      if urlsplit(base).hostname!=urlsplit(dest).hostname: continue
+                      if level==0 and re.search('الحلقة|مسلسل|فيلم|episode|movie',a.get('title') or ''): candidates.append(dest)
+                      if re.search('watch|مشاهدة',cls+' '+ref,re.I):
+                          if level==1: candidates.append(dest)
+                          if level>0: print('watch',cls[:45],urlsplit(dest).path[-15:])
+                  if level>0 and (tag in ['video','source','iframe'] or re.search('server|player|watch',cls,re.I)):
+                      print('node',tag,cls[:55],sorted(a.keys())[:10],urlsplit(urljoin(base,a.get('src') or '')).hostname if a.get('src') else '')
+              if level<2 and candidates: inspect(candidates[0],level+1)
+          for h in hosts:
+              print('Checking',h)
+              try: inspect('https://'+h+('/main' if h==hosts[0] else '/'),0)
+              except Exception as e: print(type(e).__name__,getattr(e,'code',None))
+          PY
