@@ -2,7 +2,7 @@ name: Filmr five website Android validation
 
 on:
   push:
-    branches: [filmr-five-sites-verify-20261224]
+    branches: [filmr-public-site-check-20261224]
   workflow_dispatch:
 
 permissions:

@@ -85,6 +85,7 @@ class WebsiteLiveTest {
             if (works.size >= 2) break
         }
         if (works.isEmpty()) error("$name no verified work on home page, candidate labels=" + labels.size)
+        val details = mutableListOf<String>()
         var count = 0
         var failures = 0
         for (work in works) {
@@ -94,6 +95,20 @@ class WebsiteLiveTest {
             val source = WebsiteStreams.sources(context, mapOf(name to (saved ?: initial)), type, id,
                 work.season,work.episode,base).single()
             val streams = source.load()
+            if (streams.isEmpty()) {
+                val catalog = entry.websiteIdentity().get(work.id.toString(),type)
+                val target = catalog?.let { WebsitePages.route(doc,it,type=="movie",work.season,work.episode, setOf(doc.location())) }
+                val page = target?.let { WebsitePages.page(it) }
+                if (page != null && catalog != null) {
+                    val match = WebsitePages.headingMatches(page,catalog,type=="movie",work.season,work.episode)
+                    val watch = page.select("a.watch[href]").mapNotNull { WebsiteStreams.publicUrl(it.absUrl("href")) }
+                        .firstOrNull { target != null && it.host == target.host && it.encodedPath.trimEnd('/') == target.encodedPath.trimEnd('/') + "/watch" }
+                    val player = watch?.let { WebsitePages.page(it) } ?: page
+                    details += "host=" + target?.host + " heading=" + match + " watch=" + (watch!=null) +
+                        " frames=" + player.select("iframe").size + " buttons=" + WebsitePages.playerButtons(player).size +
+                        " video=" + player.select("video,source").size + " data=" + player.select("[data-url],[data-embed],[data-src],[data-server]").size
+                } else details += "route=" + (target!=null) + " unreadable"
+            }
             count += streams.size
             for (stream in streams) {
                 val media = stream.url ?: error("Missing media URL")
@@ -110,7 +125,7 @@ class WebsiteLiveTest {
             if (count > 0) break
         }
         check(saved != null && count > 0 && failures == 0) {
-            "$name persisted=" + (saved != null) + " matches=" + works.size + " servers=$count failed=$failures"
+            "$name persisted=" + (saved != null) + " matches=" + works.size + " servers=$count failed=$failures " + details.joinToString()
         }
         println("$name persisted and rendered $count video streams")
     }

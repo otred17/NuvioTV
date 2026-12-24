@@ -143,6 +143,22 @@ internal object WebsitePages {
         return true
     }
 
+    internal fun directPlayerMedia(doc: Document): List<String> {
+        val containers = "main iframe[src], .player iframe[src], .watch iframe[src], " +
+            "iframe[data-src], .servers [data-url], .server [data-src], .player [data-source]"
+        return doc.select(containers).asSequence().take(64)
+            .filter { it.closest("aside,footer,nav,.related,.ads,.trailer,.recommendations") == null }
+            .filterNot { trailer.containsMatchIn(it.attr("title") + " " + it.text() + " " + it.className()) }
+            .mapNotNull { node ->
+                val value = listOf("data-src", "data-source", "data-url", "src")
+                    .firstNotNullOfOrNull { node.absUrl(it).takeIf(String::isNotBlank) } ?: return@mapNotNull null
+                val link = WebsiteStreams.publicUrl(value) ?: return@mapNotNull null
+                if (trailer.containsMatchIn(link.pathSegments.last()) ||
+                    link.encodedPath.substringAfterLast('.').lowercase() !in media) return@mapNotNull null
+                link.toString()
+            }.distinct().take(24).toList()
+    }
+
     internal fun links(doc: Document, catalog: CloudStreamCatalog, movie: Boolean,
                        season: Int?, episode: Int?): List<String> {
         if (!headingMatches(doc,catalog,movie,season,episode)) return emptyList()
@@ -158,7 +174,7 @@ internal object WebsitePages {
                     !node.attr("type").startsWith("video/")) return@mapNotNull null
                 link.toString()
             }.distinct().take(24).toList()
-        return (html + playerLinks(doc)).distinct().take(24)
+        return (html + playerLinks(doc) + directPlayerMedia(doc)).distinct().take(24)
     }
 
     private val literal = Regex("""(?i)(?:\b(?:file|src|contentUrl)["']?\s*[:=]|\bloadSource\s*\()\s*["']([^"'\s]{1,4096})["']""")
@@ -212,9 +228,11 @@ internal object WebsitePages {
         return target
     }
 
+    private val cinemaHost = Regex("""(?:web[0-9]{1,5}\.)?topcinema\.fan""")
+
     internal fun playerButtons(doc: Document): List<Triple<String,String,String>> {
         val location = WebsiteStreams.publicUrl(doc.location()) ?: return emptyList()
-        if (location.host != "web6.topcinema.fan" || !location.encodedPath.endsWith("/watch/")) return emptyList()
+        if (!cinemaHost.matches(location.host) || !location.encodedPath.trimEnd('/').endsWith("/watch")) return emptyList()
         return doc.select(".watch--servers--list li[data-id][data-server]").mapNotNull {
             val label = it.selectFirst("span")?.text()?.trim() ?: return@mapNotNull null
             val id = it.attr("data-id")
@@ -237,10 +255,10 @@ internal object WebsitePages {
     private val embedSlots = Semaphore(2)
     private suspend fun embedded(doc: Document, sourceName: String, title: String): List<Stream> {
         val detail = WebsiteStreams.publicUrl(doc.location()) ?: return emptyList()
-        if (detail.host != "web6.topcinema.fan") return emptyList()
+        if (!cinemaHost.matches(detail.host)) return emptyList()
         val watch = doc.select("a.watch[href]").mapNotNull { WebsiteStreams.publicUrl(it.absUrl("href")) }
             .firstOrNull { it.host == detail.host &&
-                it.encodedPath == detail.encodedPath.trimEnd('/') + "/watch/" } ?: return emptyList()
+                it.encodedPath.trimEnd('/') == detail.encodedPath.trimEnd('/') + "/watch" } ?: return emptyList()
         val player = page(watch) ?: return emptyList()
         return supervisorScope {
             playerButtons(player).map { (label,id,index) -> async {
@@ -248,8 +266,8 @@ internal object WebsitePages {
                     embedSlots.withPermit {
                         withTimeoutOrNull(6500L) {
                             val req = Request.Builder()
-                                .url("https://web6.topcinema.fan/wp-content/themes/movies2023/Ajaxat/Single/Server.php")
-                                .header("Referer",watch.toString()).header("Origin","https://web6.topcinema.fan")
+                                .url("https://${watch.host}/wp-content/themes/movies2023/Ajaxat/Single/Server.php")
+                                .header("Referer",watch.toString()).header("Origin","https://${watch.host}")
                                 .header("X-Requested-With","XMLHttpRequest")
                                 .post(okhttp3.FormBody.Builder().add("id",id).add("i",index).build()).build()
                             val frame = client.newCall(req).execute().use { response ->
@@ -363,7 +381,7 @@ internal object WebsitePages {
                         if (!headingMatches(d, catalog, movie, s, e)) return emptyList()
                         val direct = links(d, catalog, movie, s, e)
                         if (direct.isNotEmpty()) return direct
-                        if (origin.host == "web6.topcinema.fan" && d.selectFirst("a.watch[href]") != null) {
+                        if (cinemaHost.matches(origin.host) && d.selectFirst("a.watch[href]") != null) {
                             matched = d
                             return emptyList()
                         }

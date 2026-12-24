@@ -90,4 +90,20 @@ class WebsitePagesTest {
         assertEquals("/ep", WebsitePages.route(doc, single, false, 1, 4, emptySet())?.encodedPath)
         assertNull(WebsitePages.route(doc, work, false, 1, 4, emptySet()))
     }
+    @Test fun redirectedCinemaHostIsScoped() {
+        val html = """<ul class="watch--servers--list"><li data-id="42" data-server="3"><span>Byse</span></li></ul>"""
+        assertEquals(1, WebsitePages.playerButtons(Jsoup.parse(html,"https://web12.topcinema.fan/title/watch")).size)
+        assertTrue(WebsitePages.playerButtons(Jsoup.parse(html,"https://web12.topcinema.fan.invalid/title/watch/")).isEmpty())
+    }
+
+    @Test fun directMediaFromMatchingPlayerOnly() {
+        val doc = Jsoup.parse("""<h1>Orbit S02E04</h1><main>
+            <iframe src="/movie.m3u8"></iframe><iframe src="/embed/1"></iframe>
+            <div class="ads"><iframe src="/ad.mp4"></iframe></div>
+            <div class="servers"><button data-url="/two.mp4"></button></div>
+            <iframe data-src="https://127.0.0.1/three.mp4"></iframe></main>""", "https://example.org/")
+        assertEquals(listOf("https://example.org/movie.m3u8","https://example.org/two.mp4"),
+            WebsitePages.links(doc,work,false,2,4))
+        assertTrue(WebsitePages.links(doc,work,false,2,3).isEmpty())
+    }
 }
