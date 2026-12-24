@@ -60,7 +60,8 @@ class ExternalExtensionRunner @Inject constructor(
     }
     internal fun providerProfile(id: String): CloudStreamProviderProfile? = synchronized(observedProfiles) { observedProfiles[id] }
     private fun profile(api: MainAPI): CloudStreamProviderProfile = CloudStreamProviderProfile(
-        api.supportedTypes.map { it.name }.toSet(), api.lang
+        runCatching { api.supportedTypes.map { it.name }.toSet() }.getOrDefault(emptySet()),
+        runCatching { api.lang }.getOrNull()
     )
 
     suspend fun execute(

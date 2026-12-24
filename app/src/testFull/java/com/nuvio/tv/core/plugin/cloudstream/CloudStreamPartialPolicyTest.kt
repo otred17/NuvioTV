@@ -66,6 +66,7 @@ class CloudStreamPartialPolicyTest {
         val turkishProfile = CloudStreamProviderProfile(setOf("TvSeries"), "tr")
         assertTrue(anime.anime == true)
         assertTrue(cloudStreamSpecialist(anime, "Example", "", animeProfile))
+        assertTrue(!cloudStreamSpecialist(anime, "General", "", CloudStreamProviderProfile(setOf("Anime", "Movie", "TvSeries"), "ar")))
         assertTrue(!cloudStreamRouteCompatible(japaneseDrama, animeProfile.types))
         assertTrue(turkish.turkish)
         assertTrue(cloudStreamSpecialist(turkish, "Example", "", turkishProfile))

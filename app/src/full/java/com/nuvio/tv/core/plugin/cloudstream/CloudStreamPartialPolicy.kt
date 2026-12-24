@@ -81,7 +81,7 @@ internal fun cloudStreamSpecialist(
     val hint = (name + " " + description).take(600)
     val animeHint = Regex("""(?iu)(?:\banime\b|أنمي|انمي|أنيمي)""").containsMatchIn(hint)
     val turkishHint = Regex("""(?iu)(?:\bturkish\b|\btürk\b|\bdizi\b|تركي|تركية)""").containsMatchIn(hint)
-    if (route.anime == true) return types.any { it in animeTypes } || animeHint
+    if (route.anime == true) return (types.isNotEmpty() && types.all { it in animeTypes }) || animeHint
     if (route.turkish && route.anime != true) return turkishHint || profile?.language?.equals("tr", true) == true
     // Do not infer a specialism from a mixed provider's name or an ambiguous type.
     if (route.anime == null || types.isEmpty()) return false
