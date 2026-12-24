@@ -104,7 +104,10 @@ class WebsiteLiveTest {
                     val watch = page.select("a.watch[href]").mapNotNull { WebsiteStreams.publicUrl(it.absUrl("href")) }
                         .firstOrNull { target != null && it.host == target.host && it.encodedPath.trimEnd('/') == target.encodedPath.trimEnd('/') + "/watch" }
                     val player = watch?.let { WebsitePages.page(it) } ?: page
-                    details += "host=" + target?.host + " heading=" + match + " watch=" + (watch!=null) +
+                    details += "frameHosts=" + player.select("iframe[src]").take(3).map { WebsiteStreams.publicUrl(it.absUrl("src"))?.host } +
+                        " controls=" + player.select("[data-server], [data-embed], [data-url], [data-src]").take(8).map { it.tagName() + "." + it.className().take(25) }.distinct() +
+                        " watchAnchors=" + page.select("a[href]").filter { it.text().contains("مشاهدة") || it.className().contains("watch") }.take(4).map { it.className().take(25) } +
+                        " host=" + target?.host + " heading=" + match + " watch=" + (watch!=null) +
                         " frames=" + player.select("iframe").size + " buttons=" + WebsitePages.playerButtons(player).size +
                         " video=" + player.select("video,source").size + " data=" + player.select("[data-url],[data-embed],[data-src],[data-server]").size
                 } else details += "route=" + (target!=null) + " unreadable"

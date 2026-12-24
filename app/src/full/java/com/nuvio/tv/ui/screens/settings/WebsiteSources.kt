@@ -33,8 +33,8 @@ internal fun WebsiteSources() {
                 onClick = {
                     val url = WebsitePages.normalize(address)
                     val key = name.trim()
-                    if (url == null || key.isBlank()) message = "أدخل اسمًا ورابط HTTPS عامًا"
-                    else if (sites.size >= 8 && key !in sites) message = "الحد الأقصى 8 مصادر"
+                    if (url == null || key.isBlank() || key.startsWith("__filmr_")) message = "أدخل اسمًا ورابط HTTPS عامًا"
+                    else if (sites.size >= 13 && key !in sites) message = "الحد الأقصى 13 مصدرًا"
                     else {
                         // Persist before launching network work: leaving this screen cancels its scope.
                         val initial = WebsitePages.registrationValue(url) ?: "page|$url"

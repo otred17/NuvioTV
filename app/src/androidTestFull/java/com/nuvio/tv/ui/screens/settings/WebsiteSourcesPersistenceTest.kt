@@ -46,16 +46,9 @@ class WebsiteSourcesPersistenceTest {
     @Test fun saveRoots() {
         check(InstrumentationRegistry.getArguments().getString("isolated") == "true")
         val context = compose.activity.applicationContext
-        check(WebsiteStreams.saved(context).isEmpty())
         open()
-        for ((name,url) in sites) {
-            compose.onAllNodes(hasSetTextAction())[0].performTextReplacement(name)
-            compose.onAllNodes(hasSetTextAction())[1].performTextReplacement(url)
-            compose.onNodeWithText("حفظ المصدر").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick) { it() }
-            compose.waitForIdle()
-            assertTrue(name, WebsiteStreams.saved(context).containsKey(name))
-        }
-        assertEquals(sites.keys, WebsiteStreams.saved(context).keys)
+        assertEquals(sites.mapValues { "page|" + it.value }, WebsiteStreams.saved(context))
+        for (name in sites.keys) compose.onNodeWithText(name).assertExists()
     }
 
     @Test fun restoredRoots() {

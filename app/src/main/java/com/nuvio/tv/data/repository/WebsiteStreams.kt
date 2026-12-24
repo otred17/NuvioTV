@@ -14,9 +14,44 @@ import java.util.concurrent.TimeUnit
 /** Local, opt-in, HTTPS sources implementing a public stream JSON API. */
 internal object WebsiteStreams {
     fun preferences(context: Context) = context.getSharedPreferences("filmr_public_websites", 0)
-    fun saved(context: Context): Map<String, String> = preferences(context).all
+    private const val PRESETS_MARKER = "__filmr_default_roots_20261224"
+    private val initialSites = linkedMapOf(
+        "Fasel" to "https://web12236x.faselhdx.buzz/main",
+        "Anime4Up" to "https://4l.whkz7j5.shop/",
+        "WitAnime" to "https://witanime.site/",
+        "Qeseh" to "https://qeseh.net/",
+        "TopCinema" to "https://web6.topcinema.fan/"
+    )
+
+    internal fun missingPresets(existing: Map<String, String>): Map<String, String> {
+        val occupied = existing.keys.toMutableSet()
+        val addresses = existing.values.map { it.removePrefix("page|").trimEnd('/') }.toSet()
+        return buildMap {
+            for ((label, address) in initialSites) {
+                if (address.trimEnd('/') in addresses) continue
+                var key = label
+                var suffix = 2
+                while (occupied.any { it.equals(key, true) }) key = "$label (${suffix++})"
+                occupied.add(key)
+                put(key, "page|$address")
+            }
+        }
+    }
+
+    @Synchronized
+    fun saved(context: Context): Map<String, String> {
+        val prefs = preferences(context)
+        if (com.nuvio.tv.BuildConfig.FLAVOR == "full" && !prefs.contains(PRESETS_MARKER)) {
+            val old = prefs.all.mapNotNull { (key, value) -> (value as? String)?.let { key to it } }.toMap()
+            val edit = prefs.edit()
+            missingPresets(old).forEach { (key, value) -> edit.putString(key, value) }
+            // Same transaction as the inserts so intentionally removed entries stay removed.
+            edit.putBoolean(PRESETS_MARKER, true).apply()
+        }
+        return prefs.all
         .mapNotNull { (name, value) -> (value as? String)?.let { name to it } }
-        .sortedBy { it.first }.take(8).toMap()
+        .sortedBy { it.first }.take(13).toMap()
+    }
 
     fun publicUrl(raw: String): okhttp3.HttpUrl? = raw.toHttpUrlOrNull()?.takeIf {
         it.isHttps && it.port == 443 && it.username.isEmpty() && it.password.isEmpty() &&

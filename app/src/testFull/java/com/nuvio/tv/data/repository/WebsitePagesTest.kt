@@ -106,4 +106,12 @@ class WebsitePagesTest {
             WebsitePages.links(doc,work,false,2,4))
         assertTrue(WebsitePages.links(doc,work,false,2,3).isEmpty())
     }
+    @Test fun presetMigrationPreservesUserEntries() {
+        val previous = mapOf("Fasel" to "page|https://example.org", "Personal" to "page|https://qeseh.net")
+        val additions = WebsiteStreams.missingPresets(previous)
+        assertEquals(4, additions.size)
+        assertFalse("Fasel" in additions)
+        assertFalse("Qeseh" in additions)
+        assertTrue(WebsiteStreams.missingPresets(previous + additions).isEmpty())
+    }
 }

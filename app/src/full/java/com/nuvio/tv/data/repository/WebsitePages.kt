@@ -228,7 +228,7 @@ internal object WebsitePages {
         return target
     }
 
-    private val cinemaHost = Regex("""(?:web[0-9]{1,5}\.)?topcinema\.fan""")
+    private val cinemaHost = Regex("""(?:(?:web[0-9]{1,5}\.)?topcinema\.fan|topcineema\.guru)""")
 
     internal fun playerButtons(doc: Document): List<Triple<String,String,String>> {
         val location = WebsiteStreams.publicUrl(doc.location()) ?: return emptyList()
@@ -373,7 +373,8 @@ internal object WebsitePages {
                     val origin = WebsiteStreams.publicUrl(home.location()) ?: return@withTimeoutOrNull emptyList<Stream>()
                     if (origin.host != root.host && (root.topPrivateDomain() == null ||
                         root.topPrivateDomain() != origin.topPrivateDomain()) &&
-                        !(root.host == "qeseh.net" && origin.host == "qesset.net")) {
+                        !(root.host == "qeseh.net" && origin.host == "qesset.net") &&
+                        !(cinemaHost.matches(root.host) && origin.host == "topcineema.guru")) {
                         return@withTimeoutOrNull emptyList<Stream>()
                     }
                     var matched: Document? = null
