@@ -33,6 +33,7 @@ data class StreamScreenUiState(
     val filteredStreams: List<Stream> = emptyList(),
     val availableAddons: List<String> = emptyList(),
     val sourceChips: List<SourceChipItem> = emptyList(),
+    val pluginToggles: List<PluginToggleItem> = emptyList(),
     val autoPlayStream: Stream? = null,
     val autoPlayPlaybackInfo: StreamPlaybackInfo? = null,
     val error: String? = null,
@@ -43,6 +44,7 @@ data class StreamScreenUiState(
 
 sealed class StreamScreenEvent {
     data class OnAddonFilterSelected(val addonName: String?) : StreamScreenEvent()
+    data class OnTogglePlugin(val scraperId: String, val enabled: Boolean) : StreamScreenEvent()
     data class OnStreamSelected(val stream: Stream) : StreamScreenEvent()
     data object OnAutoPlayConsumed : StreamScreenEvent()
     data object OnRefresh : StreamScreenEvent()
@@ -54,4 +56,11 @@ sealed class StreamScreenEvent {
 data class SharedStream(
     val hostName: String,
     val stream: Stream
+)
+
+
+data class PluginToggleItem(
+    val id: String,
+    val name: String,
+    val enabled: Boolean
 )

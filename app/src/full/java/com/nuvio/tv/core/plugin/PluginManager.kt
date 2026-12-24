@@ -1247,12 +1247,7 @@ class PluginManager @Inject constructor(
                 // Create scraper info
                 val scraperId = "$repoId:${info.id}"
                 val existingScraper = existingScrapers.firstOrNull { it.id == scraperId }
-                val defaultEnabled = !repoDisabled && info.enabled &&
-                    !PluginSafety.isVideoEasyScraper(
-                        scraperId = info.id,
-                        scraperName = info.name,
-                        filename = info.filename
-                    )
+                val defaultEnabled = false
                 val scraper = ScraperInfo(
                     id = scraperId,
                     repositoryId = repoId,

@@ -338,6 +338,12 @@ class StreamScreenViewModel @Inject constructor(
             }
         }
         loadMissingMetaDetailsIfNeeded()
+        viewModelScope.launch {
+            pluginManager.scrapers.collect { list ->
+                val items = list.map { PluginToggleItem(id = it.id, name = it.name, enabled = it.enabled) }
+                updateUiStateIfChanged { it.copy(pluginToggles = items) }
+            }
+        }
         loadStreams()
     }
 
@@ -348,6 +354,12 @@ class StreamScreenViewModel @Inject constructor(
     fun onEvent(event: StreamScreenEvent) {
         when (event) {
             is StreamScreenEvent.OnAddonFilterSelected -> filterByAddon(event.addonName)
+            is StreamScreenEvent.OnTogglePlugin -> {
+                viewModelScope.launch {
+                    pluginManager.toggleScraper(event.scraperId, event.enabled)
+                    loadStreams(forceRefresh = true)
+                }
+            }
             is StreamScreenEvent.OnStreamSelected -> {
                 usenetSelectionStarted = true
                 cancelStreamsLoad()

@@ -507,6 +507,8 @@ fun StreamScreen(
                     streams = uiState.filteredStreams,
                     availableAddons = uiState.availableAddons,
                     sourceChips = uiState.sourceChips,
+                    pluginToggles = pluginToggles,
+                    onTogglePlugin = { id, enabled -> viewModel.onEvent(StreamScreenEvent.OnTogglePlugin(id, enabled)) },
                     selectedAddonFilter = uiState.selectedAddonFilter,
                     showFileSizeBadges = streamBadgeSettings.showFileSizeBadges,
                     showAddonLogo = streamBadgeSettings.showAddonLogo,
@@ -818,6 +820,8 @@ private fun RightStreamSection(
     streams: List<Stream>,
     availableAddons: List<String>,
     sourceChips: List<SourceChipItem>,
+    pluginToggles: List<PluginToggleItem> = emptyList(),
+    onTogglePlugin: (String, Boolean) -> Unit = { _, _ -> },
     selectedAddonFilter: String?,
     showFileSizeBadges: Boolean,
     showAddonLogo: Boolean,
@@ -1004,6 +1008,37 @@ private fun RightStreamSection(
                             chipListState = chipListState,
                             debugTag = "StreamScreen"
                         )
+                    }
+                }
+                if (pluginToggles.isNotEmpty()) {
+                    androidx.compose.foundation.lazy.LazyRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(
+                            count = pluginToggles.size,
+                            key = { pluginToggles[it].id }
+                        ) { idx ->
+                            val item = pluginToggles[idx]
+                            val bg = if (item.enabled) NuvioTheme.colors.primary else Color.White.copy(alpha = 0.12f)
+                            val fg = if (item.enabled) Color.Black else Color.White
+                            androidx.compose.material3.Surface(
+                                onClick = {
+                                    onTogglePlugin(item.id, !item.enabled)
+                                },
+                                color = bg,
+                                shape = androidx.compose.foundation.shape.RoundedCornerShape(50)
+                            ) {
+                                Text(
+                                    text = if (item.enabled) "✓ ${item.name}" else item.name,
+                                    color = fg,
+                                    style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
                     }
                 }
 
