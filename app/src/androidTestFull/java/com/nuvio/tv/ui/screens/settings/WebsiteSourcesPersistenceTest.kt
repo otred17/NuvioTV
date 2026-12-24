@@ -17,46 +17,54 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Tests the actual settings composable with Android SharedPreferences, not fake stream results. */
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Assert.assertTrue
+
+// Run only on an isolated, freshly provisioned emulator.
 @RunWith(AndroidJUnit4::class)
 class WebsiteSourcesPersistenceTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+    private val sites = linkedMapOf(
+        "Fasel" to "https://web12236x.faselhdx.buzz/main",
+        "Anime4Up" to "https://4l.whkz7j5.shop/",
+        "WitAnime" to "https://witanime.site/",
+        "Qeseh" to "https://qeseh.net/",
+        "TopCinema" to "https://web6.topcinema.fan/"
+    )
 
-    @Test fun savesFourSourcesAndRestoresAfterLeaving() {
-        val context = compose.activity.applicationContext
-        val prefs = WebsiteStreams.preferences(context)
-        val previous = prefs.all
-        val names = listOf("Fixture One", "Fixture Two", "Fixture Three", "Fixture Four")
-        val visible = mutableStateOf(true)
-        prefs.edit().clear().commit()
-        try {
-            compose.setContent {
-                NuvioTheme {
-                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                        if (visible.value) WebsiteSources()
-                    }
+    private fun open() {
+        compose.setContent {
+            NuvioTheme {
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                    WebsiteSources()
                 }
             }
-            compose.onNodeWithText("إدارة مصادر المشاهدة").performClick()
-            names.forEachIndexed { index, name ->
-                compose.onAllNodes(hasSetTextAction())[0].performScrollTo().performTextReplacement(name)
-                compose.onAllNodes(hasSetTextAction())[1].performScrollTo().performTextReplacement("https://example.org/fixture-${index+1}")
-                compose.onNodeWithText("حفظ المصدر").performScrollTo().performClick()
-            }
-            compose.runOnIdle { visible.value = false }
-            compose.waitForIdle()
-            assertEquals(names.toSet(), WebsiteStreams.saved(context).keys)
-            compose.runOnIdle { visible.value = true }
-            compose.onNodeWithText("إدارة مصادر المشاهدة").performClick()
-            names.forEach { compose.onNodeWithText(it).performScrollTo().assertExists() }
-            val sources = WebsiteStreams.sources(context, WebsiteStreams.saved(context),
-                "series", "kitsu:12345:1", 1, 1, "kitsu:12345")
-            assertEquals(names.toSet(), sources.map { it.name }.toSet())
-        } finally {
-            compose.runOnIdle { visible.value = false }
-            val edit = prefs.edit().clear()
-            previous.forEach { (key, value) -> if (value is String) edit.putString(key, value) }
-            edit.commit()
         }
+        compose.onNodeWithText("إدارة مصادر المشاهدة").performClick()
+    }
+
+    @Test fun saveRoots() {
+        check(InstrumentationRegistry.getArguments().getString("isolated") == "true")
+        val context = compose.activity.applicationContext
+        check(WebsiteStreams.saved(context).isEmpty())
+        open()
+        for ((name,url) in sites) {
+            compose.onAllNodes(hasSetTextAction())[0].performScrollTo().performTextReplacement(name)
+            compose.onAllNodes(hasSetTextAction())[1].performScrollTo().performTextReplacement(url)
+            compose.onNodeWithText("حفظ المصدر").performScrollTo().performClick()
+            compose.waitForIdle()
+            assertTrue(name, WebsiteStreams.saved(context).containsKey(name))
+        }
+        assertEquals(sites.keys, WebsiteStreams.saved(context).keys)
+    }
+
+    @Test fun restoredRoots() {
+        val context = compose.activity.applicationContext
+        assertEquals(sites.keys, WebsiteStreams.saved(context).keys)
+        open()
+        for (name in sites.keys) compose.onNodeWithText(name).performScrollTo().assertExists()
+        val sources = WebsiteStreams.sources(context, WebsiteStreams.saved(context),
+            "series", "kitsu:12345:1", 1, 1, "kitsu:12345")
+        assertEquals(sites.keys, sources.map { it.name }.toSet())
     }
 }

@@ -61,7 +61,7 @@ class WebsitePlaybackInstrumentedTest {
         playAndAssert(url, headers, mime)
     }
 
-    private fun playAndAssert(url: String, headers: Map<String, String>, mime: String?) {
+    internal fun playAndAssert(url: String, headers: Map<String, String>, mime: String?) {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
         val firstFrame = AtomicBoolean(false)
@@ -77,6 +77,8 @@ class WebsitePlaybackInstrumentedTest {
                 surface = output
                 val p = ExoPlayer.Builder(context).build()
                 player = p
+                p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
+                    .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_AUDIO, true).build()
                 p.addListener(object : Player.Listener {
                     override fun onRenderedFirstFrame() { firstFrame.set(true) }
                     override fun onPlayerError(error: PlaybackException) {

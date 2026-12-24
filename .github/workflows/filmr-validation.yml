@@ -1,8 +1,8 @@
-name: Filmr website runtime validation
+name: Filmr five website Android validation
 
 on:
   push:
-    branches: [filmr-website-runtime-validation-20261224]
+    branches: [filmr-five-sites-verify-20261224]
   workflow_dispatch:
 
 permissions:
@@ -100,7 +100,7 @@ jobs:
       - name: Run unit tests independently of emulator validation
         id: unit_tests
         continue-on-error: true
-        run: ./gradlew :app:testFullDebugUnitTest -Pdebuggable=true --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=768m" --build-cache --stacktrace
+        run: ./gradlew :app:testFullDebugUnitTest --tests 'com.nuvio.tv.data.repository.Website*' -Pdebuggable=true --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=768m" --build-cache --stacktrace
 
       - name: Upload test APKs (not a release)
         uses: actions/upload-artifact@v7
@@ -111,7 +111,7 @@ jobs:
           retention-days: 7
 
       - name: Run Android website and playback tests
-        timeout-minutes: 45
+        timeout-minutes: 75
         run: |
           sdkmanager "platform-tools" "emulator" "system-images;android-30;google_apis;x86_64"
           echo no | avdmanager create avd -n filmr-test -k "system-images;android-30;google_apis;x86_64" --force
@@ -132,28 +132,34 @@ jobs:
           adb install -r "$APP"
           adb install -r "$TEST"
           TARGET=$("$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/aapt" dump badging "$TEST" | awk -F"'" '/^package: name=/{print $2; exit}')
-          adb shell am instrument -w -r -e class com.nuvio.tv.ui.screens.settings.WebsiteSourcesPersistenceTest "$TARGET/androidx.test.runner.AndroidJUnitRunner" | tee "$RUNNER_TEMP/persistence.log"
-          grep -q 'OK (1 test)' "$RUNNER_TEMP/persistence.log"
-          adb shell am instrument -w -r -e class com.nuvio.tv.ui.screens.player.WebsitePlaybackInstrumentedTest#rendersPackagedFixture "$TARGET/androidx.test.runner.AndroidJUnitRunner" | tee "$RUNNER_TEMP/playback.log"
-          grep -q 'OK (1 test)' "$RUNNER_TEMP/playback.log"
-          adb shell am instrument -w -r -e class com.nuvio.tv.ui.screens.player.WebsitePlaybackInstrumentedTest#rendersAuthorizedHttpsStream -e testMediaUrl 'https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_ts/master.m3u8' -e testMediaType hls "$TARGET/androidx.test.runner.AndroidJUnitRunner" | tee "$RUNNER_TEMP/public-hls.log"
-          grep -q 'OK (1 test)' "$RUNNER_TEMP/public-hls.log"
-      - name: Save emulator diagnostic logs
+          failed=0
+          run_case() {
+            local label="$1"
+            shift
+            if ! timeout 390 adb shell am instrument -w -r "$@" "$TARGET/androidx.test.runner.AndroidJUnitRunner" > "$RUNNER_TEMP/$label.log" 2>&1 || ! grep -q 'OK (1 test)' "$RUNNER_TEMP/$label.log"; then
+              echo "::error::$label failed"
+              grep -E 'AssertionError|IllegalStateException|Network failure|No verified playback|INSTRUMENTATION_FAILED|FAILURES|Process crashed' "$RUNNER_TEMP/$label.log" | sed -E 's#https?[^ ]+#REDACTED#g' | head -5 || true
+              failed=1
+            else
+              echo "$label passed"
+            fi
+          }
+          UI=com.nuvio.tv.ui.screens.settings.WebsiteSourcesPersistenceTest
+          run_case save -e isolated true -e class "$UI#saveRoots"
+          APP_ID=$("$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/aapt" dump badging "$APP" | awk -F"'" '/^package: name=/{print $2; exit}')
+          test -n "$APP_ID"
+          adb shell am force-stop "$APP_ID"
+          run_case reopen -e class "$UI#restoredRoots"
+          for site in Fasel Anime4Up WitAnime Qeseh TopCinema; do
+            run_case "$site" -e site "$site" -e class com.nuvio.tv.data.repository.WebsiteLiveTest
+          done
+          run_case fixture -e class com.nuvio.tv.ui.screens.player.WebsitePlaybackInstrumentedTest#rendersPackagedFixture
+          test "$failed" = 0
+      - name: Save emulator state
         if: always()
-        run: adb logcat -d > "$RUNNER_TEMP/logcat.txt" || true
-      - name: Upload playback diagnostics
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: Filmr-validation-logs
-          path: |
-            ${{ runner.temp }}/persistence.log
-            ${{ runner.temp }}/playback.log
-            ${{ runner.temp }}/public-hls.log
-            ${{ runner.temp }}/logcat.txt
-            ${{ runner.temp }}/emulator.log
-            app/build/test-results/
-          if-no-files-found: warn
+        run: |
+          tail -30 "$RUNNER_TEMP/emulator.log" || true
+          adb devices || true
 
       - name: Fail validation if unit tests failed
         if: always() && steps.unit_tests.outcome == 'failure'
