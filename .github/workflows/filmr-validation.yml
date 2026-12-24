@@ -102,14 +102,6 @@ jobs:
         continue-on-error: true
         run: ./gradlew :app:testFullDebugUnitTest --tests 'com.nuvio.tv.data.repository.Website*' -Pdebuggable=true --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=768m" --build-cache --stacktrace
 
-      - name: Upload test APKs (not a release)
-        uses: actions/upload-artifact@v7
-        with:
-          name: Filmr-validation-APK
-          path: app/build/outputs/apk/**/*.apk
-          if-no-files-found: error
-          retention-days: 7
-
       - name: Run Android website and playback tests
         timeout-minutes: 75
         run: |
@@ -122,7 +114,12 @@ jobs:
           fi
           "$ANDROID_HOME/emulator/emulator" -avd filmr-test -accel "$ACCEL" -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2048 > "$RUNNER_TEMP/emulator.log" 2>&1 &
           EMULATOR_PID=$!
-          timeout 900 adb wait-for-device
+          for attempt in $(seq 1 180); do
+            kill -0 "$EMULATOR_PID" || { tail -30 "$RUNNER_TEMP/emulator.log"; exit 1; }
+            if adb devices | grep -qE 'emulator.*device$'; then break; fi
+            sleep 5
+          done
+          timeout 30 adb wait-for-device
           timeout 900 bash -c 'until [[ $(adb shell getprop sys.boot_completed | tr -d "\r") = 1 ]]; do sleep 5; done'
           adb shell input keyevent 82
           adb logcat -c
