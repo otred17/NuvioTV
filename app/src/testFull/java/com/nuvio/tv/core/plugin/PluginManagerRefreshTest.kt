@@ -1,5 +1,6 @@
 package com.nuvio.tv.core.plugin
 
+import android.content.Context
 import com.nuvio.tv.core.auth.AuthManager
 import com.nuvio.tv.core.plugin.cloudstream.ExternalExtensionLoader
 import com.nuvio.tv.core.plugin.cloudstream.ExternalExtensionRunner
@@ -399,6 +400,9 @@ class PluginManagerRefreshTest {
         externalRepoParser = externalRepoParser,
         externalExtensionLoader = externalExtensionLoader,
         externalExtensionRunner = mockk<ExternalExtensionRunner>(relaxed = true),
+        appContext = mockk<Context> {
+            every { getSystemService(Context.ACTIVITY_SERVICE) } returns null
+        },
     )
 
     private fun scraper(
