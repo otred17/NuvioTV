@@ -507,7 +507,7 @@ fun StreamScreen(
                     streams = uiState.filteredStreams,
                     availableAddons = uiState.availableAddons,
                     sourceChips = uiState.sourceChips,
-                    pluginToggles = pluginToggles,
+                    pluginToggles = uiState.pluginToggles,
                     onTogglePlugin = { id, enabled -> viewModel.onEvent(StreamScreenEvent.OnTogglePlugin(id, enabled)) },
                     selectedAddonFilter = uiState.selectedAddonFilter,
                     showFileSizeBadges = streamBadgeSettings.showFileSizeBadges,
@@ -1022,7 +1022,7 @@ private fun RightStreamSection(
                             key = { pluginToggles[it].id }
                         ) { idx ->
                             val item = pluginToggles[idx]
-                            val bg = if (item.enabled) NuvioTheme.colors.primary else Color.White.copy(alpha = 0.12f)
+                            val bg = if (item.enabled) Color.White else Color.White.copy(alpha = 0.12f)
                             val fg = if (item.enabled) Color.Black else Color.White
                             androidx.compose.material3.Surface(
                                 onClick = {
