@@ -28,6 +28,23 @@ jobs:
           java-version: "17"
           cache: gradle
 
+      - name: Set up Android command line tools
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools emulator system-images;android-30;google_apis;x86_64'
+
+      - name: Verify emulator prerequisites
+        run: |
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          command -v sdkmanager
+          command -v avdmanager
+          command -v adb
+          test -x "$ANDROID_HOME/emulator/emulator"
+          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
+          echo no | avdmanager create avd -n filmr-test -k "system-images;android-30;google_apis;x86_64" --force
+
       - name: Prepare local properties
         env:
           NUVIO_SUPABASE_URL: ${{ secrets.NUVIO_SUPABASE_URL }}
@@ -105,8 +122,6 @@ jobs:
       - name: Run Android website and playback tests
         timeout-minutes: 75
         run: |
-          sdkmanager "platform-tools" "emulator" "system-images;android-30;google_apis;x86_64"
-          echo no | avdmanager create avd -n filmr-test -k "system-images;android-30;google_apis;x86_64" --force
           ACCEL=off
           if [ -e /dev/kvm ]; then
             sudo chmod 0666 /dev/kvm
