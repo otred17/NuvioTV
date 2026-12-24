@@ -1368,7 +1368,7 @@ private fun StreamsList(
                 val isPartySource = partySource?.matches(stream) == true
                 StreamCard(
                     stream = stream,
-                    allowQualityProbe = allowQualityProbe,
+                    allowQualityProbe = allowQualityProbe || !stream.pluginSourceName.isNullOrBlank(),
                     showFileSizeBadges = showFileSizeBadges,
                     showAddonLogo = showAddonLogo,
                     badgePlacement = badgePlacement,

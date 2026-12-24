@@ -52,4 +52,16 @@ class StreamQualityOrderingTest {
         ))
         assertEquals(null, MediaQualityParser.dash("""<MPD><Representation bandwidth="1080"/></MPD>""".toByteArray()))
     }
+
+    @Test fun mixedProvidersReorderOnDetectionWithoutAnotherProvider() {
+        val pending = stream("A", null).copy(url = "https://example.org/rank-update")
+        val items = listOf(stream("B", "480p"), pending, stream("C", "720p"),
+            stream("D", "1080p"), stream("E", "720p"), stream("F", "480p"), stream("G", null))
+        val before = ObservedHeights.changes.value
+        ObservedHeights.record(pending, 1080)
+        assertEquals(before + 1, ObservedHeights.changes.value)
+        ObservedHeights.record(pending, 1080)
+        assertEquals(before + 1, ObservedHeights.changes.value)
+        assertEquals(listOf("A","D","C","E","B","F","G"), sortStreamsByQuality(items).map { it.name })
+    }
 }

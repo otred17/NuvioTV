@@ -53,6 +53,10 @@ class ExternalExtensionRunner @Inject constructor(
     private val extractorRegistry: ExternalExtractorRegistry,
     private val identityLookup: CloudStreamIdentityLookup
 ) {
+    internal suspend fun warmIdentity(id: String, type: String) {
+        identityLookup.get(id, type)
+    }
+
     suspend fun execute(
         scraperId: String,
         tmdbId: String,
@@ -406,6 +410,9 @@ class ExternalExtensionRunner @Inject constructor(
             var matched = resolve(first, limit = 2)
             if (matched == null && !first.hostUnreachable && !first.unsupported && loadAttempts < 8) {
                 val queries = buildList {
+                    // Prefer one distinct spelling in each script before near-duplicate aliases.
+                    titles.firstOrNull { title -> title.any { it in 'a'..'z' || it in 'A'..'Z' } }?.let { add(it) }
+                    titles.firstOrNull { title -> title.any { it in '\u0600'..'\u06FF' } }?.let { add(it) }
                     addAll(titles.drop(1).take(2))
                     if (!movie && requestedSeason != null && requestedSeason > 1) {
                         add("$primary Season $requestedSeason")
@@ -645,7 +652,8 @@ class ExternalExtensionRunner @Inject constructor(
         providerName: String,
         subtitles: List<com.nuvio.tv.domain.model.Subtitle> = emptyList()
     ): LocalScraperResult {
-        val qualityStr = Qualities.getStringByInt(quality).ifEmpty { null }
+        val qualityStr = if (quality in setOf(240, 360, 480, 540, 576, 720, 800, 900, 1080, 1440, 2160, 4320))
+            "${quality}p" else Qualities.getStringByInt(quality).ifEmpty { null }
         val streamType = when (type) {
             ExtractorLinkType.M3U8 -> "hls"
             ExtractorLinkType.DASH -> "dash"

@@ -220,7 +220,7 @@ class PluginManager @Inject constructor(
     
     // Semaphore to limit concurrent scrapers
     private val scraperSemaphore = Semaphore(MAX_CONCURRENT_SCRAPERS)
-    private val externalDexSlots = Semaphore(3)
+    private val externalDexSlots = Semaphore(4)
 
     
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -869,38 +869,18 @@ class PluginManager @Inject constructor(
             stats = stats,
             preferredOnly = preferredPluginOnly
         )
-        val preferred = plan.preferred
-        if (preferred != null) {
-            Log.d(TAG, "Trying preferred plugin first: ${preferred.name}")
-            preloadDexExtractors(listOf(preferred))
-            val results = try {
-                executeScraperWithSingleFlight(preferred, tmdbId, mediaType, season, episode) { partial ->
-                    trySend(preferred to partial)
-                }
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Exception) {
-                Log.e(TAG, "Preferred plugin ${preferred.name} failed: ${error.message}")
-                emptyList()
-            }
-            if (results.isNotEmpty()) {
-                Log.d(TAG, "Preferred plugin ${preferred.name} returned ${results.size}; skipping ${plan.others.size} scrapers")
-                send(preferred to results)
-                return@channelFlow
-            }
-            Log.d(TAG, "Preferred plugin ${preferred.name} returned nothing; running ${plan.others.size} other scrapers")
-        } else {
-            Log.d(TAG, "Streaming execution of ${plan.others.size} scrapers for $mediaType:$tmdbId")
-        }
-
-        // JS providers do not depend on DEX extractor registration. Let them
-        // return results while CloudStream's shared extractors are warming up.
-        val dex = plan.others.filter { it.type == RepositoryType.EXTERNAL_DEX }
-        val js = plan.others.filter { it.type != RepositoryType.EXTERNAL_DEX }
+        // A preferred provider is a scheduling hint for full searches.
+        // Keep the single-provider path for explicit continuation requests.
+        val ordered = if (preferredPluginOnly) listOfNotNull(plan.preferred) + plan.others
+            else (listOfNotNull(plan.preferred) + plan.others + enabledList).distinctBy { it.id }
+        val dex = ordered.filter { it.type == RepositoryType.EXTERNAL_DEX }
+        val js = ordered.filter { it.type != RepositoryType.EXTERNAL_DEX }
         launchPluginScrapers(js, tmdbId, mediaType, season, episode, onResult = { scraper, results ->
             send(scraper to results)
         })
         if (dex.isNotEmpty()) {
+            // Start identity lookup alongside the one-time extractor scan.
+            launch(Dispatchers.IO) { externalExtensionRunner.warmIdentity(tmdbId, mediaType) }
             preloadDexExtractors(dex)
             launchPluginScrapers(
                 dex, tmdbId, mediaType, season, episode,
@@ -955,6 +935,7 @@ class PluginManager @Inject constructor(
         mediaType: String,
         season: Int?,
         episode: Int?,
+        retryCancelledOwner: Boolean = true,
         onPartial: (List<LocalScraperResult>) -> Unit = {}
     ): List<LocalScraperResult> {
         val cacheKey = "${scraper.id}:$tmdbId:$mediaType:$season:$episode"
@@ -982,7 +963,10 @@ class PluginManager @Inject constructor(
                 // Respect cancellation from our caller. A different search that
                 // owned the shared request may have been cancelled independently.
                 currentCoroutineContext().ensureActive()
-                emptyList()
+                if (existing != null && retryCancelledOwner) {
+                    inFlightScrapers.remove(cacheKey, existing)
+                    executeScraperWithSingleFlight(scraper, tmdbId, mediaType, season, episode, false, onPartial)
+                } else emptyList()
             } catch (e: Exception) {
                 Log.e(TAG, "Scraper ${scraper.name} failed: ${e.message}")
                 emptyList()

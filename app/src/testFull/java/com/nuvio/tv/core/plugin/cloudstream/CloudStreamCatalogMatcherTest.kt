@@ -87,4 +87,14 @@ class CloudStreamCatalogMatcherTest {
         assertNotNull(CloudStreamCatalogMatcher.matchTitle("Example Part 2", 2024, movie, null, true))
         assertNull(CloudStreamCatalogMatcher.matchTitle("Example Part 1", 2024, movie, null, true))
     }
+
+    @Test fun narutoOriginalFirstEpisodeDoesNotSelectShippuden() {
+        val original = CloudStreamCatalog(listOf("Naruto", "ناروتو"), 2002,
+            listOf(CloudStreamSeason(1, 35, 2002, null)))
+        assertNotNull(CloudStreamCatalogMatcher.matchTitle("Naruto - ناروتو مترجم", 2002, original, 1, false))
+        assertNull(CloudStreamCatalogMatcher.matchTitle("Naruto Shippuden", null, original, 1, false))
+        assertNull(CloudStreamCatalogMatcher.matchTitle("Naruto", 2007, original, 1, false))
+        assertEquals(219, CloudStreamCatalogMatcher.episodeIndex(
+            (220 downTo 1).map { CloudStreamEpisode(null, it) }, 1, 1, original.seasons, CloudStreamScope()))
+    }
 }

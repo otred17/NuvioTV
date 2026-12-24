@@ -17,7 +17,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.CancellationException
 
-/** Only changes the existing label; never changes list identity, ranking or playback. */
+/** Publish detected heights independently of playback and list identity. */
 @Composable
 internal fun rememberStreamDisplayNameWithQuality(stream: Stream, fallback: String, allowProbe: Boolean = false): String {
     val base = remember(stream, fallback) { stream.getDisplayNameOrNull() ?: fallback }
@@ -29,8 +29,9 @@ internal fun rememberStreamDisplayNameWithQuality(stream: Stream, fallback: Stri
     // alive when the URL and request headers are unchanged.
     val measured by produceState<MediaQuality?>(null, stream.url, stream.behaviorHints?.proxyHeaders?.request, reported, allowProbe) {
         value = if (reported == null) withContext(Dispatchers.IO) { StreamQualityProbe.cached(stream) } else null
+        value?.let { com.nuvio.tv.core.streams.ObservedHeights.record(stream, it.height) }
         if (reported == null && allowProbe && value == null) {
-            delay(750) // don't start probes while searching or during rapid scrolling
+            delay(200) // ignore transient cards during rapid scrolling
             value = try {
                 withTimeoutOrNull(12_000L) {
                     withContext(Dispatchers.IO) { StreamQualityProbe.detect(stream) }?.also {

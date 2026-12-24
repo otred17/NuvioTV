@@ -2,11 +2,11 @@ name: Filmr stream performance validation
 
 on:
   push:
-    branches: [filmr-stream-performance-20261224]
+    branches: [filmr-cloudstream-live-order-20261224]
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: filmr-debug-build-${{ github.ref }}
@@ -174,11 +174,36 @@ jobs:
           tail -80 "$RUNNER_TEMP/emulator.log" || true
           adb devices || true
 
+      - name: Validate signed ARMv7 APK and publish private draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          APK=$(find app/build/outputs/apk/full/debug -name '*armeabi-v7a*.apk' -print -quit)
+          test -s "$APK"
+          SDK_TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          "$SDK_TOOLS/apksigner" verify --verbose "$APK"
+          "$SDK_TOOLS/aapt" dump badging "$APK" | grep -E "^package:|^native-code:"
+          python3 - "$APK" <<'PY'
+          import sys, zipfile
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              assert z.testzip() is None
+              assert "AndroidManifest.xml" in z.namelist()
+              assert any(n.startswith("lib/armeabi-v7a/") for n in z.namelist())
+          PY
+          mkdir -p "$RUNNER_TEMP/filmr-delivery"
+          cp "$APK" "$RUNNER_TEMP/filmr-delivery/Filmr-CloudStream-ARMv7.apk"
+          cd "$RUNNER_TEMP/filmr-delivery"
+          sha256sum Filmr-CloudStream-ARMv7.apk > Filmr-CloudStream-ARMv7.apk.sha256
+          TAG="filmr-cloudstream-${GITHUB_RUN_ID}"
+          gh release create "$TAG" Filmr-CloudStream-ARMv7.apk Filmr-CloudStream-ARMv7.apk.sha256 --draft --target "$GITHUB_SHA" --title "Filmr CloudStream ARMv7 $GITHUB_RUN_ID" --notes "Source $GITHUB_SHA. Targeted tests and packaged playback fixture. No live provider or torrent throughput benchmark."
+          gh release view "$TAG" --json url,isDraft,assets
+
       - name: Upload Filmr APK
         uses: actions/upload-artifact@v7
         with:
-          name: Filmr-Performance-ARMv7-APK
-          path: app/build/outputs/apk/full/debug/*armeabi-v7a*.apk
-          archive: false
+          name: Filmr-CloudStream-ARMv7
+          path: ${{ runner.temp }}/filmr-delivery/*
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 2

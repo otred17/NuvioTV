@@ -299,6 +299,21 @@ class StreamScreenViewModel @Inject constructor(
     }
 
     init {
+        // Coalesce bursts, even after the last provider has completed.
+        viewModelScope.launch {
+            com.nuvio.tv.core.streams.ObservedHeights.changes.collect {
+                delay(90)
+                updateUiStateIfChanged { state ->
+                    val filter = state.selectedAddonFilter
+                    val candidates = if (filter == null) state.allStreams
+                        else state.allStreams.filter { it.addonGroupName == filter }
+                    if (candidates.isEmpty()) return@updateUiStateIfChanged state
+                    val sorted = sortStreamsByQuality(candidates)
+                    streamFilterFullList = sorted
+                    state.copy(filteredStreams = sorted.take(state.filteredStreams.size))
+                }
+            }
+        }
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             // Links kept by earlier versions still hold their indexer's API key: take it out.
             runCatching {

@@ -64,6 +64,13 @@ internal object CloudStreamCatalogMatcher {
             p.valid && p.season == null && p.part == null
         }.distinctBy(::normalized)
 
+    // Some providers concatenate two official aliases in a single label.
+    // Require two complete known names, never a substring or sequel suffix.
+    private fun pairedAlias(value: String, aliases: Set<String>): Boolean =
+        aliases.any { left ->
+            value.startsWith("$left ") && value.removePrefix("$left ").let { it != left && it in aliases }
+        }
+
     fun matchTitle(candidate: String, candidateYear: Int?, catalog: CloudStreamCatalog,
                    requestedSeason: Int?, movie: Boolean): CloudStreamTitleMatch? {
         if (movie) {
@@ -79,6 +86,7 @@ internal object CloudStreamCatalogMatcher {
         if (titles.isEmpty()) return null
         var scope = parsed.season
         var base = parsed.title
+        if (base !in titles && pairedAlias(base, titles)) base = titles.first()
         // Named seasons ("Final Season", for example) must be backed by TMDB,
         // and must be attached to a known title, not matched standalone.
         if (base !in titles) {

@@ -35,7 +35,7 @@ internal object StreamQualityProbe {
     private const val LIMIT = 256 * 1024
     private const val TAIL_LIMIT = 512 * 1024
     private const val REDIRECT_LIMIT = 2
-    private val slots = Semaphore(1)
+    private val slots = Semaphore(2)
     private val locks = Array(32) { Mutex() }
     private val client = OkHttpClient.Builder()
         .dns(object : Dns {
