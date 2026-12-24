@@ -67,7 +67,7 @@ internal object WebsitePages {
 
     internal class SourceAccessDenied(val status: Int) : java.io.IOException("HTTP $status")
 
-    private suspend fun page(start: HttpUrl, registering: Boolean = false): Document? = slots.withPermit {
+    internal suspend fun page(start: HttpUrl, registering: Boolean = false): Document? = slots.withPermit {
         var url = start
         val http = if (registering) registrationClient else client
         repeat(3) {

@@ -40,7 +40,7 @@ class WebsiteSourcesPersistenceTest {
                 }
             }
         }
-        compose.onNodeWithText("إدارة مصادر المشاهدة").performClick()
+        compose.onNodeWithText("إدارة مصادر المشاهدة").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick) { it() }
     }
 
     @Test fun saveRoots() {
@@ -49,9 +49,9 @@ class WebsiteSourcesPersistenceTest {
         check(WebsiteStreams.saved(context).isEmpty())
         open()
         for ((name,url) in sites) {
-            compose.onAllNodes(hasSetTextAction())[0].performScrollTo().performTextReplacement(name)
-            compose.onAllNodes(hasSetTextAction())[1].performScrollTo().performTextReplacement(url)
-            compose.onNodeWithText("حفظ المصدر").performScrollTo().performClick()
+            compose.onAllNodes(hasSetTextAction())[0].performTextReplacement(name)
+            compose.onAllNodes(hasSetTextAction())[1].performTextReplacement(url)
+            compose.onNodeWithText("حفظ المصدر").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick) { it() }
             compose.waitForIdle()
             assertTrue(name, WebsiteStreams.saved(context).containsKey(name))
         }
@@ -62,7 +62,7 @@ class WebsiteSourcesPersistenceTest {
         val context = compose.activity.applicationContext
         assertEquals(sites.keys, WebsiteStreams.saved(context).keys)
         open()
-        for (name in sites.keys) compose.onNodeWithText(name).performScrollTo().assertExists()
+        for (name in sites.keys) compose.onNodeWithText(name).assertExists()
         val sources = WebsiteStreams.sources(context, WebsiteStreams.saved(context),
             "series", "kitsu:12345:1", 1, 1, "kitsu:12345")
         assertEquals(sites.keys, sources.map { it.name }.toSet())

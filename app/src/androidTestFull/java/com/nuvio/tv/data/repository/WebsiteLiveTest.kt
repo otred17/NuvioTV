@@ -36,14 +36,12 @@ class WebsiteLiveTest {
         val initial = requireNotNull(WebsitePages.registrationValue(root))
         val detected = try { WebsitePages.detect(root) }
             catch (e: WebsitePages.SourceAccessDenied) { error("$name HTTP " + e.status) }
-        val site = saved ?: detected ?: initial
+        val site = detected ?: saved ?: initial
         val url = requireNotNull(WebsiteStreams.publicUrl(site.removePrefix("page|")))
-        val html = WebsitePageRequest.fetch(WebsiteStreams.client, url)
-        val bytes = html.html ?: error("$name root HTTP " + html.status + " or unreadable HTML")
-        val doc = Jsoup.parse(bytes.inputStream(), html.charset, url.toString())
+        val doc = WebsitePages.page(url, registering = true) ?: error("$name could not read root after redirects")
         val labels = doc.select("a[href]").asSequence().filter {
             it.closest("aside,footer,nav,.ads") == null &&
-            WebsiteStreams.publicUrl(it.absUrl("href"))?.host == url.host
+            WebsiteStreams.publicUrl(it.absUrl("href"))?.host == WebsiteStreams.publicUrl(doc.location())?.host
         }.map { digits(it.attr("title").ifBlank { it.text() }).trim() }
             .filter { it.length in 4..140 && (episode.containsMatchIn(it) ||
                 it.contains("فيلم") || year.containsMatchIn(it)) }.distinct().take(6).toList()
@@ -82,7 +80,7 @@ class WebsiteLiveTest {
             val type = if (work.episode == null) "movie" else "series"
             val base = "tmdb:" + work.id
             val id = if (work.episode == null) base else base + ":" + work.season + ":" + work.episode
-            val source = WebsiteStreams.sources(context, mapOf(name to site), type, id,
+            val source = WebsiteStreams.sources(context, mapOf(name to (saved ?: initial)), type, id,
                 work.season,work.episode,base).single()
             val streams = source.load()
             count += streams.size

@@ -163,7 +163,7 @@ jobs:
             shift
             if ! timeout 390 adb shell am instrument -w -r "$@" "$TARGET/androidx.test.runner.AndroidJUnitRunner" > "$RUNNER_TEMP/$label.log" 2>&1 || ! grep -q 'OK (1 test)' "$RUNNER_TEMP/$label.log"; then
               echo "::error::$label failed"
-              grep -E 'AssertionError|IllegalStateException|Network failure|No verified playback|INSTRUMENTATION_FAILED|FAILURES|Process crashed' "$RUNNER_TEMP/$label.log" | sed -E 's#https?[^ ]+#REDACTED#g' | head -5 || true
+              grep -m1 -A 8 -E 'stack=|AssertionError|IllegalStateException|Network failure|No verified playback|INSTRUMENTATION_FAILED|FAILURES|Process crashed' "$RUNNER_TEMP/$label.log" | sed -E 's#https?[^ ]+#REDACTED#g' | head -9 || true
               failed=1
             else
               echo "$label passed"
