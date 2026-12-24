@@ -26,6 +26,14 @@ class CloudStreamIdentityLookup @Inject constructor(
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Cached>?): Boolean = size > 128
     }
 
+    // Read the existing identity cache without adding another network wait.
+    internal fun cached(id: String, mediaType: String): CloudStreamCatalog? {
+        val number = id.toIntOrNull()?.takeIf { it > 0 } ?: return null
+        val key = "${if (mediaType.equals("movie", true)) "movie" else "tv"}:$number"
+        val now = android.os.SystemClock.elapsedRealtime()
+        return synchronized(cache) { cache[key]?.takeIf { it.expires > now }?.value }
+    }
+
     internal suspend fun get(id: String, mediaType: String): CloudStreamCatalog? {
         val number = id.toIntOrNull()?.takeIf { it > 0 } ?: return null
         val movie = mediaType.equals("movie", true)
@@ -54,7 +62,8 @@ class CloudStreamIdentityLookup @Inject constructor(
                     CloudStreamCatalog(aliases, (body.firstAirDate ?: body.releaseDate)?.take(4)?.toIntOrNull(),
                         body.seasons.orEmpty().mapNotNull {
                             CloudStreamSeason(it.number ?: return@mapNotNull null, it.count, it.airDate?.take(4)?.toIntOrNull(), it.name)
-                        }, body.originalLanguage)
+                        }, body.originalLanguage, body.genres.orEmpty().map { it.id }.toSet(),
+                        body.originCountries.orEmpty().toSet())
                 }
             } catch (e: CancellationException) {
                 throw e

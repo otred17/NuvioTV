@@ -10,6 +10,8 @@ import com.nuvio.tv.core.plugin.cloudstream.ExternalExtensionLoader
 import com.nuvio.tv.core.plugin.cloudstream.ExternalExtensionRunner
 import com.nuvio.tv.core.plugin.cloudstream.CloudStreamPartialReplay
 import com.nuvio.tv.core.plugin.cloudstream.cloudStreamParallelism
+import com.nuvio.tv.core.plugin.cloudstream.cloudStreamRoute
+import com.nuvio.tv.core.plugin.cloudstream.cloudStreamSpecialist
 import com.nuvio.tv.core.plugin.cloudstream.ExternalRepoParser
 import com.nuvio.tv.core.plugin.cloudstream.normalizeExternalRepoLink
 import com.nuvio.tv.core.plugin.cloudstream.unwrapExternalRepoLink
@@ -907,15 +909,39 @@ class PluginManager @Inject constructor(
         })
         if (dex.isNotEmpty()) {
             // Start identity lookup alongside the one-time extractor scan.
-            launch(Dispatchers.IO) { externalExtensionRunner.warmIdentity(tmdbId, mediaType) }
+            val identity = async(Dispatchers.IO) { externalExtensionRunner.warmIdentity(tmdbId, mediaType) }
             val preloadStarted = android.os.SystemClock.elapsedRealtime()
             preloadDexExtractors(dex)
             Log.d(TAG, "DEX extractor preload: ${android.os.SystemClock.elapsedRealtime() - preloadStarted}ms")
-            launchPluginScrapers(
-                dex, tmdbId, mediaType, season, episode,
-                onPartial = { scraper, results -> trySend(scraper to results); Unit },
-                onResult = { scraper, results -> send(scraper to results) }
-            )
+            // Never delay Nuvio/JS providers for genre routing and keep explicit continuation unchanged.
+            // Identity is already being requested by the DEX runner; give the warm lookup only a short head start.
+            val route = cloudStreamRoute(mediaType, withTimeoutOrNull(800L) { identity.await() })
+            val (specialized, other) = if (preferredPluginOnly) emptyList<ScraperInfo>() to dex else dex.partition {
+                cloudStreamSpecialist(route, it.name, it.description, externalExtensionRunner.providerProfile(it.id))
+            }
+            val specializedFound = java.util.concurrent.atomic.AtomicBoolean(false)
+            fun start(sources: List<ScraperInfo>, primary: Boolean) {
+                launchPluginScrapers(
+                    sources, tmdbId, mediaType, season, episode,
+                    onPartial = { scraper, results ->
+                        if (primary && results.isNotEmpty()) specializedFound.set(true)
+                        trySend(scraper to results); Unit
+                    },
+                    onResult = { scraper, results ->
+                        if (primary && results.isNotEmpty()) specializedFound.set(true)
+                        send(scraper to results)
+                    }
+                )
+            }
+            if (specialized.isEmpty()) start(other, false) else {
+                start(specialized, true)
+                if (other.isNotEmpty()) {
+                    // Most specific sources get the first chance. Only search unknown/general
+                    // sources if the preferred group has not produced any links yet.
+                    kotlinx.coroutines.delay(2_500L)
+                    if (!specializedFound.get()) start(other, false)
+                }
+            }
         }
     }
 

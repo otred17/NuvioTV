@@ -53,9 +53,15 @@ class ExternalExtensionRunner @Inject constructor(
     private val extractorRegistry: ExternalExtractorRegistry,
     private val identityLookup: CloudStreamIdentityLookup
 ) {
-    internal suspend fun warmIdentity(id: String, type: String) {
-        identityLookup.get(id, type)
+    internal suspend fun warmIdentity(id: String, type: String): CloudStreamCatalog? = identityLookup.get(id, type)
+
+    private val observedProfiles = object : LinkedHashMap<String, CloudStreamProviderProfile>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, CloudStreamProviderProfile>?): Boolean = size > 256
     }
+    internal fun providerProfile(id: String): CloudStreamProviderProfile? = synchronized(observedProfiles) { observedProfiles[id] }
+    private fun profile(api: MainAPI): CloudStreamProviderProfile = CloudStreamProviderProfile(
+        api.supportedTypes.map { it.name }.toSet(), api.lang
+    )
 
     suspend fun execute(
         scraperId: String,
@@ -74,6 +80,10 @@ class ExternalExtensionRunner @Inject constructor(
         }
 
         try {
+            val profile = profile(api)
+            synchronized(observedProfiles) { observedProfiles[scraperId] = profile }
+            val route = cloudStreamRoute(mediaType, identityLookup.cached(tmdbId, mediaType))
+            if (!cloudStreamRouteCompatible(route, profile.types)) return@withContext emptyList()
             executeInternal(api, tmdbId, mediaType, season, episode, onPartial)
         } catch (e: CancellationException) {
             throw e
@@ -326,6 +336,7 @@ class ExternalExtensionRunner @Inject constructor(
         onStep: (String) -> Unit = {}
     ): List<LocalScraperResult> {
         val catalog = identityLookup.get(tmdbId, mediaType) ?: return emptyList()
+        if (!cloudStreamRouteCompatible(cloudStreamRoute(mediaType, catalog), profile(api).types)) return emptyList()
         val movie = mediaType.equals("movie", true)
         val requestedSeason = season ?: episode?.let {
             CloudStreamCatalogMatcher.relativeNumber(it, catalog.seasons)?.first

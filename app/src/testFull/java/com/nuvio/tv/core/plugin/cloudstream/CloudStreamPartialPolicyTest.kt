@@ -57,4 +57,22 @@ class CloudStreamPartialPolicyTest {
         assertEquals(10, cloudStreamParallelism(false, 4096, 256, 4))
         assertEquals(10, cloudStreamParallelism(false, 8192, 512, 8))
     }
+    @Test fun routeDistinguishesAnimeTurkishAndOrdinaryWorks() {
+        val anime = cloudStreamRoute("tv", CloudStreamCatalog(listOf("Example"), 2025, emptyList(), "ja", setOf(16)))
+        val turkish = cloudStreamRoute("tv", CloudStreamCatalog(listOf("Example"), 2025, emptyList(), "tr", setOf(18)))
+        val japaneseDrama = cloudStreamRoute("tv", CloudStreamCatalog(listOf("Example"), 2025, emptyList(), "ja", setOf(18)))
+        val animation = cloudStreamRoute("movie", CloudStreamCatalog(listOf("Example"), 2025, emptyList(), "en", setOf(16)))
+        val animeProfile = CloudStreamProviderProfile(setOf("Anime", "OVA"), "ar")
+        val turkishProfile = CloudStreamProviderProfile(setOf("TvSeries"), "tr")
+        assertTrue(anime.anime == true)
+        assertTrue(cloudStreamSpecialist(anime, "Example", "", animeProfile))
+        assertTrue(!cloudStreamRouteCompatible(japaneseDrama, animeProfile.types))
+        assertTrue(turkish.turkish)
+        assertTrue(cloudStreamSpecialist(turkish, "Example", "", turkishProfile))
+        assertTrue(cloudStreamSpecialist(turkish, "Example", "مسلسلات تركية", null))
+        assertTrue(!cloudStreamSpecialist(turkish, "General", "", null))
+        assertTrue(animation.anime == null)
+        assertTrue(cloudStreamRouteCompatible(animation, setOf("AnimeMovie", "Movie")))
+        assertTrue(cloudStreamRouteCompatible(cloudStreamRoute("tv", null), setOf("Anime")))
+    }
 }
