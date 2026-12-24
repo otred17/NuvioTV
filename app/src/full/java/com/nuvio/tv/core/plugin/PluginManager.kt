@@ -1,5 +1,7 @@
 package com.nuvio.tv.core.plugin
 
+import android.app.ActivityManager
+import android.content.Context
 import android.util.Log
 import com.nuvio.tv.BuildConfig
 import com.nuvio.tv.core.plugin.cloudstream.toNuvioType
@@ -7,6 +9,7 @@ import com.nuvio.tv.core.plugin.cloudstream.tvTypeFromString
 import com.nuvio.tv.core.plugin.cloudstream.ExternalExtensionLoader
 import com.nuvio.tv.core.plugin.cloudstream.ExternalExtensionRunner
 import com.nuvio.tv.core.plugin.cloudstream.CloudStreamPartialReplay
+import com.nuvio.tv.core.plugin.cloudstream.cloudStreamParallelism
 import com.nuvio.tv.core.plugin.cloudstream.ExternalRepoParser
 import com.nuvio.tv.core.plugin.cloudstream.normalizeExternalRepoLink
 import com.nuvio.tv.core.plugin.cloudstream.unwrapExternalRepoLink
@@ -56,6 +59,7 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -82,7 +86,8 @@ class PluginManager @Inject constructor(
     private val authManager: com.nuvio.tv.core.auth.AuthManager,
     private val externalRepoParser: ExternalRepoParser,
     private val externalExtensionLoader: ExternalExtensionLoader,
-    private val externalExtensionRunner: ExternalExtensionRunner
+    private val externalExtensionRunner: ExternalExtensionRunner,
+    @ApplicationContext private val appContext: Context
 ) {
     private val moshi = Moshi.Builder()
         .addLast(KotlinJsonAdapterFactory())
@@ -225,9 +230,24 @@ class PluginManager @Inject constructor(
     
     // Semaphore to limit concurrent scrapers
     private val scraperSemaphore = Semaphore(MAX_CONCURRENT_SCRAPERS)
-    // Bounded network concurrency: one slow group of four DEX providers must not
-    // block all remaining providers until their full extraction finishes.
-    private val externalDexSlots = Semaphore(6)
+    // Keep DEX concurrency inside the existing global ten-scraper budget.
+    // Low-memory/weak TV boxes retain the original conservative four slots.
+    private val externalDexSlots = Semaphore(resolveCloudStreamParallelism())
+
+    private fun resolveCloudStreamParallelism(): Int {
+        val limit = runCatching {
+            val manager = appContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+            val info = ActivityManager.MemoryInfo().also { manager.getMemoryInfo(it) }
+            cloudStreamParallelism(
+                lowMemory = manager.isLowRamDevice || info.lowMemory,
+                totalRamMb = info.totalMem / (1024L * 1024L),
+                memoryClassMb = manager.memoryClass,
+                cores = Runtime.getRuntime().availableProcessors()
+            )
+        }.getOrDefault(4)
+        Log.d(TAG, "CloudStream parallel provider limit: $limit")
+        return limit
+    }
 
     
     @OptIn(ExperimentalCoroutinesApi::class)

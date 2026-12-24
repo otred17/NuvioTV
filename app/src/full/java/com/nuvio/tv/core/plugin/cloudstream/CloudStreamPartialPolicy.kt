@@ -31,3 +31,12 @@ internal class CloudStreamPartialReplay<T : Any> {
         try { observer(value) } catch (_: Exception) { }
     }
 }
+
+/** Choose a conservative DEX cap once per process; the global pool remains ten. */
+internal fun cloudStreamParallelism(lowMemory: Boolean, totalRamMb: Long, memoryClassMb: Int, cores: Int): Int = when {
+    lowMemory || totalRamMb <= 0 || memoryClassMb <= 0 || cores <= 2 -> 4
+    totalRamMb < 1500 || memoryClassMb <= 128 -> 4
+    totalRamMb < 2500 || memoryClassMb < 192 || cores < 4 -> 6
+    totalRamMb < 3500 || memoryClassMb < 256 -> 8
+    else -> 10
+}

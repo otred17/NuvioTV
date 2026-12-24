@@ -47,4 +47,14 @@ class CloudStreamPartialPolicyTest {
         assertEquals(listOf(1, 2), first)
         assertEquals(listOf(2, 3), second)
     }
+    @Test fun parallelLimitRespectsWeakDevices() {
+        assertEquals(4, cloudStreamParallelism(true, 8192, 512, 8))
+        assertEquals(4, cloudStreamParallelism(false, 1024, 128, 4))
+        assertEquals(4, cloudStreamParallelism(false, 8192, 512, 2))
+        assertEquals(4, cloudStreamParallelism(false, 0, 0, 4))
+        assertEquals(6, cloudStreamParallelism(false, 2048, 256, 4))
+        assertEquals(8, cloudStreamParallelism(false, 3072, 256, 4))
+        assertEquals(10, cloudStreamParallelism(false, 4096, 256, 4))
+        assertEquals(10, cloudStreamParallelism(false, 8192, 512, 8))
+    }
 }
