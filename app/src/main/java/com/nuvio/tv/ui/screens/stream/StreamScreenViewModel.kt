@@ -35,6 +35,7 @@ import com.nuvio.tv.data.local.BingeGroupCacheDataStore
 import com.nuvio.tv.data.mediaserver.ServerPlayback
 import com.nuvio.tv.data.mediaserver.ServerPlaybackTarget
 import com.nuvio.tv.data.mediaserver.ServerStreams
+import com.nuvio.tv.data.repository.WebsiteStreams
 import com.nuvio.tv.data.mediaserver.serverPlaybackMessageRes
 import com.nuvio.tv.domain.model.AddonStreams
 import com.nuvio.tv.domain.model.Meta
@@ -126,6 +127,8 @@ class StreamScreenViewModel @Inject constructor(
     private val usenetPrefetchOwner = Any()
     private var usenetSelectionStarted = false
     private var sourceChipErrorDismissJob: Job? = null
+    // Keep configured website chips visible even when their search has no compatible links.
+    private var websiteSourceChipNames: Set<String> = emptySet()
     private var pendingCacheSaveJob: Job? = null
     private var streamBadgePresentationJob: Job? = null
     private var streamFilterExpandJob: Job? = null
@@ -578,7 +581,12 @@ class StreamScreenViewModel @Inject constructor(
             }
 
             val isNativeServerRequest = serverStreams.isNativeRequest(videoId)
-            val serverSourceNames = serverStreams.sources(contentType, videoId, season, episode).map { it.name }
+            // Constructing sources only registers loaders; the repository performs the actual requests.
+            val websiteSourceNames = if (isNativeServerRequest) emptyList() else WebsiteStreams.sources(
+                context, WebsiteStreams.saved(context), contentType, videoId, season, episode, contentId
+            ).map { it.name }
+            websiteSourceChipNames = websiteSourceNames.toSet()
+            val serverSourceNames = serverStreams.sources(contentType, videoId, season, episode).map { it.name } + websiteSourceNames
             val preferredServerNames = serverStreams.preferredSourceNames(contentType, videoId)
             val installedAddons = if (isNativeServerRequest) {
                 emptyList()
@@ -721,7 +729,9 @@ class StreamScreenViewModel @Inject constructor(
                     resolvedAutoPlayTarget = true
                 }
 
-                val currentFilter = _uiState.value.selectedAddonFilter?.takeIf { it in availableAddons }
+                val currentFilter = _uiState.value.selectedAddonFilter?.takeIf {
+                    it in availableAddons || it in websiteSourceChipNames
+                }
                 val fullFiltered = sortStreamsByQuality(if (currentFilter == null) {
                     allStreams
                 } else {
@@ -1233,7 +1243,9 @@ class StreamScreenViewModel @Inject constructor(
         sourceChipErrorDismissJob = viewModelScope.launch {
             delay(1600L)
             updateUiStateIfChanged { state ->
-                val remaining = state.sourceChips.filterNot { it.status == SourceChipStatus.ERROR }
+                val remaining = state.sourceChips.filterNot {
+                    it.status == SourceChipStatus.ERROR && it.name !in websiteSourceChipNames
+                }
                 if (remaining.size == state.sourceChips.size) state else state.copy(sourceChips = remaining)
             }
         }
