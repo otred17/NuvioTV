@@ -52,6 +52,17 @@ class TitleArtworkStoreTest {
     }
 
     @Test
+    fun explicitAndTypedTmdbAliasesAreConsistentAcrossAddons() {
+        val opaque = TitleArtworkTarget("addon:work", "movie", explicitTmdbId = 42)
+        assertEquals("tmdb:42", opaque.tmdbLookupId())
+        assertTrue(opaque.aliases().contains("movie|tmdb:42"))
+        val snapshot = TitleArtworkSnapshot(1, mapOf(artworkKey("movie|tmdb:42", TitleArtworkSlot.BACKDROP) to "/chosen.jpg"))
+        assertEquals("/chosen.jpg", snapshot.path(opaque, TitleArtworkSlot.BACKDROP))
+        assertEquals("/chosen.jpg", snapshot.path(TitleArtworkTarget("tmdb:movie:42", "movie"), TitleArtworkSlot.BACKDROP))
+        assertNull(TitleArtworkTarget("tmdb:tv:42", "movie").tmdbLookupId())
+    }
+
+    @Test
     fun tmdbSelectionPersistsIndependentlyAndIsIsolatedByProfile() = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         try {

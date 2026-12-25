@@ -60,7 +60,11 @@ class MetaPreviewEnricher @Inject constructor(
         mdbSettings: MDBListSettings?
     ): MetaPreview = coroutineScope {
         val tmdbDeferred = async {
-            val tmdbId = tmdbService.ensureTmdbId(item.id, item.apiType) ?: return@async null
+            // Do not reinterpret an opaque add-on's numeric content id as a TMDB id.
+            // Visible cards may use the strict title/year artwork fallback separately.
+            val lookupId = arabicPosterLookupId(item.id, item.imdbId, item.explicitTmdbId, arabicPosterMediaType(item.apiType))
+                ?: return@async null
+            val tmdbId = tmdbService.ensureTmdbId(lookupId, item.apiType) ?: return@async null
             tmdbId.toIntOrNull()?.let { numericId ->
                 runCatching { tmdbService.tmdbToImdb(numericId, item.apiType) }
             }

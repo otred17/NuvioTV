@@ -40,4 +40,44 @@ class ArabicPosterSelectionTest {
         assertNull(arabicPosterLookupId("123", null))
         assertNull(arabicPosterLookupId("addon:123", null))
     }
+
+    @Test
+    fun `explicit add-on identifiers are preferred over guessing opaque ids`() {
+        assertEquals("tmdb:17", arabicPosterLookupId("addon:abc", null, 17))
+        assertEquals("tt1234567", arabicPosterLookupId("imdb:tt1234567:1:2", null))
+        assertEquals("tmdb:17", arabicPosterLookupId("tmdb:tv:17:1:2", null))
+        assertNull(arabicPosterLookupId("tmdb:tv:17:1:2", null, mediaType = "movie"))
+        assertNull(arabicPosterLookupId("17", null))
+    }
+
+    @Test
+    fun `title fallback requires unique exact identity and matching work year`() {
+        val old = com.nuvio.tv.data.remote.api.TmdbDiscoverResult(10, title = "Example", releaseDate = "1988-01-01")
+        val exact = com.nuvio.tv.data.remote.api.TmdbDiscoverResult(11, title = "Example", releaseDate = "2025-01-01")
+        val similar = com.nuvio.tv.data.remote.api.TmdbDiscoverResult(12, title = "Example Returns", releaseDate = "2025-01-01")
+        assertEquals(11, exactPosterIdentity("example", 2025, "movie", listOf(old, exact, similar), 1))
+        assertNull(exactPosterIdentity("example", 2024, "movie", listOf(old, exact), 1))
+        assertNull(exactPosterIdentity("example", 2025, "movie", listOf(exact, exact.copy(id = 13)), 1))
+        assertNull(exactPosterIdentity("example", 2025, "movie", listOf(exact), 2))
+        assertNull(exactPosterIdentity("example", 2025, "tv", listOf(exact), 1))
+        val original = com.nuvio.tv.data.remote.api.TmdbDiscoverResult(14, name = "العنوان", originalName = "Original", firstAirDate = "2025-03-02")
+        assertEquals(14, exactPosterIdentity("Original", 2025, "tv", listOf(original), 1))
+    }
+
+    @Test
+    fun `fallback year is explicit and contradictory dates are rejected`() {
+        assertEquals(2017, arabicPosterYear("2017–2026", null))
+        assertEquals(2025, arabicPosterYear(null, "2025-01-01"))
+        assertNull(arabicPosterYear("2017", "2018-01-01"))
+        assertNull(arabicPosterYear("Unknown", null))
+    }
+
+    @Test
+    fun `add-on explicit ids are parsed without coercing invalid values`() {
+        assertEquals(123, com.nuvio.tv.data.mapper.explicitPositiveTmdbId("tmdb:123"))
+        assertEquals(123, com.nuvio.tv.data.mapper.explicitPositiveTmdbId(123.0))
+        assertNull(com.nuvio.tv.data.mapper.explicitPositiveTmdbId(123.5))
+        assertNull(com.nuvio.tv.data.mapper.explicitPositiveTmdbId("fake:123"))
+        assertNull(com.nuvio.tv.data.mapper.explicitPositiveTmdbId(-1))
+    }
 }

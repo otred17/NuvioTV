@@ -30,6 +30,8 @@ import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import com.nuvio.tv.R
+import com.nuvio.tv.core.poster.ArtworkGalleryFilter
+import com.nuvio.tv.core.poster.TitleArtworkChoice
 import com.nuvio.tv.core.poster.TitleArtworkCatalog
 import com.nuvio.tv.core.poster.TitleArtworkSaveStatus
 import com.nuvio.tv.core.poster.TitleArtworkSlot
@@ -98,6 +100,8 @@ fun TitleArtworkDialogHost(store: TitleArtworkStore, controller: TitleArtworkDia
     var loadFailed by remember(session) { mutableStateOf(false) }
     var pending by remember(session) { mutableStateOf<Map<TitleArtworkSlot, String?>>(emptyMap()) }
     var slot by remember(session) { mutableStateOf(TitleArtworkSlot.POSTER) }
+    var filteredPosters by remember(session, attempt) { mutableStateOf<List<TitleArtworkChoice>?>(null) }
+    var filteredBackdrops by remember(session, attempt) { mutableStateOf<List<TitleArtworkChoice>?>(null) }
     var saving by remember(session) { mutableStateOf(false) }
     var saveFailed by remember(session) { mutableStateOf(false) }
     var savedStatus by remember(session) { mutableStateOf<TitleArtworkSaveStatus?>(null) }
@@ -114,6 +118,30 @@ fun TitleArtworkDialogHost(store: TitleArtworkStore, controller: TitleArtworkDia
         } catch (_: Exception) {
             loadFailed = true
         }
+    }
+
+    // Scan only the open image family (card and background share a single
+    // filtered landscape gallery). Switching or dismissing cancels requests.
+    val isPosterGallery = slot == TitleArtworkSlot.POSTER
+    LaunchedEffect(session, catalog, isPosterGallery, attempt) {
+        val images = catalog ?: return@LaunchedEffect
+        if (if (isPosterGallery) filteredPosters != null else filteredBackdrops != null) return@LaunchedEffect
+        val relevantSlots = if (isPosterGallery) listOf(TitleArtworkSlot.POSTER)
+            else listOf(TitleArtworkSlot.CARD, TitleArtworkSlot.BACKDROP)
+        val protectedPaths = relevantSlots.flatMap { relevant ->
+            listOfNotNull(pending[relevant], snapshot.path(session.target, relevant)) +
+                images.aliases.mapNotNull { snapshot.entries[artworkKey(it, relevant)] }
+        }.toSet()
+        val choices = if (isPosterGallery) images.posters else images.backdrops
+        val filtered = try {
+            ArtworkGalleryFilter.filter(choices, isPosterGallery, protectedPaths)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // An interrupted CDN must not lose existing image choices.
+            choices
+        }
+        if (isPosterGallery) filteredPosters = filtered else filteredBackdrops = filtered
     }
 
     NuvioDialog(
@@ -151,8 +179,9 @@ fun TitleArtworkDialogHost(store: TitleArtworkStore, controller: TitleArtworkDia
                 }
             }
         } else {
-            val choices = if (slot == TitleArtworkSlot.POSTER) available.posters else available.backdrops
-            if (choices.isEmpty()) Text(stringResource(R.string.title_artwork_empty))
+            val choices = if (slot == TitleArtworkSlot.POSTER) filteredPosters else filteredBackdrops
+            if (choices == null) Text(stringResource(R.string.title_artwork_loading))
+            else if (choices.isEmpty()) Text(stringResource(R.string.title_artwork_empty))
             else {
                 // The row only composes visible thumbnails, rather than loading every image.
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().height(152.dp)) {

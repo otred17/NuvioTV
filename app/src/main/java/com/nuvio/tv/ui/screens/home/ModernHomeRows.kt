@@ -4,6 +4,7 @@ package com.nuvio.tv.ui.screens.home
 
 import com.nuvio.tv.core.translate.rememberTranslatedCatalogTitle
 import com.nuvio.tv.ui.components.rememberArabicPosterUrl
+import com.nuvio.tv.ui.components.allowArabicPosterTitleLookup
 import com.nuvio.tv.ui.components.LocalTitleArtwork
 import com.nuvio.tv.core.poster.TitleArtworkSlot
 import com.nuvio.tv.core.poster.TitleArtworkTarget
@@ -1237,6 +1238,11 @@ private fun ModernCarouselCard(
         contentType = posterMeta?.apiType ?: catalogPayload?.itemType.orEmpty(),
         original = baseImageUrl,
         imdbId = posterMeta?.imdbId,
+        explicitTmdbId = posterMeta?.explicitTmdbId,
+        title = posterMeta?.name,
+        releaseInfo = posterMeta?.releaseInfo,
+        released = posterMeta?.released,
+        allowTitleLookup = allowArabicPosterTitleLookup(posterMeta?.sourceAddonBaseUrl),
         eligible = !isCollectionFolder && !useLandscapeOverlayTreatment && !isBackdropExpanded &&
             (posterMeta == null || posterMeta.posterShape == com.nuvio.tv.domain.model.PosterShape.POSTER) &&
             (posterMeta?.rawPosterUrl.isNullOrBlank() || posterMeta?.rawPosterUrl == posterMeta?.poster)

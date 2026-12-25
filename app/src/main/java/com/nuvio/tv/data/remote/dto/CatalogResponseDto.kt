@@ -35,5 +35,8 @@ data class MetaPreviewDto(
     @Json(name = "links") val links: List<MetaLinkDto>? = null,
     @Json(name = "trailers") val trailers: List<MetaTrailerDto>? = null,
     @Json(name = "behaviorHints") val behaviorHints: MetaBehaviorHintsDto? = null,
-    @Json(name = "trailerStreams") val trailerStreams: List<TrailerStreamDto>? = null
+    @Json(name = "trailerStreams") val trailerStreams: List<TrailerStreamDto>? = null,
+    @Json(name = "imdbId") val alternateImdbId: Any? = null,
+    @Json(name = "tmdb_id") val tmdbId: Any? = null,
+    @Json(name = "tmdbId") val alternateTmdbId: Any? = null
 )
