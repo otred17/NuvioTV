@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: filmr-debug-build-${{ github.ref }}
@@ -95,10 +95,11 @@ jobs:
         run: ./gradlew :app:assembleFullDebug --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=768m" -Dkotlin.compiler.execution.strategy=in-process --build-cache --stacktrace
 
       - name: Upload Filmr APK
-        uses: actions/upload-artifact@v7
-        with:
-          name: Filmr-TV-Universal-APK
-          path: app/build/outputs/apk/**/*.apk
-          archive: false
-          if-no-files-found: error
-          retention-days: 7
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          APK=$(find app/build/outputs/apk -name "*.apk" | head -n 1)
+          test -n "$APK" || (echo "لم يتم العثور على ملف APK" && exit 1)
+          cp "$APK" /tmp/Filmr-TV-latest.apk
+          gh release delete latest-dev -y 2>/dev/null || true
+          gh release create latest-dev /tmp/Filmr-TV-latest.apk             --target "${{ github.sha }}"             --title "Filmr TV (latest dev)"             --notes "Build from commit ${{ github.sha }}" 
