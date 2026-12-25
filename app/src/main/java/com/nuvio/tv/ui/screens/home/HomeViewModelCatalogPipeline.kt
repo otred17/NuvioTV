@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
 import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.domain.model.PLACEHOLDER_IMAGE_URL
@@ -156,9 +157,10 @@ internal fun HomeViewModel.observeInstalledAddonsPipeline() {
         combine(
             addonRepository.getInstalledAddons(),
             addonRepository.installedAddonsLoaded,
-            serverCatalog.addons
-        ) { installed, installedLoaded, servers ->
-            (installed.enabledAddons() + servers) to installedLoaded
+            serverCatalog.addons,
+            malCatalogService?.settings ?: flowOf(com.nuvio.tv.core.mal.MalSettings())
+        ) { installed, installedLoaded, servers, malSettings ->
+            (installed.enabledAddons() + servers + listOfNotNull(malCatalogService?.addonFor(malSettings))) to installedLoaded
         }
             .distinctUntilChanged()
             .collectLatest { (addons, installedLoaded) ->
@@ -752,10 +754,14 @@ internal suspend fun HomeViewModel.updateCatalogRowsPipeline() {
     val titlesSnapshot = customCatalogTitles
 
     val (displayRows, baseHeroItems, baseGridItems, fullRowsFiltered) = withContext(catalogUpdateComputeDispatcher) {
+        fun separateAnime(row: CatalogRow): CatalogRow {
+            val separated = malCatalogService?.separateTmdbItems(row.addonId, row.addonName, row.items) ?: row.items
+            return if (separated === row.items || separated == row.items) row else row.copy(items = separated)
+        }
         val rawRows = orderedKeys.mapNotNull { key ->
             val row = catalogSnapshot[key] ?: return@mapNotNull null
             val custom = titlesSnapshot[key]
-            if (!custom.isNullOrBlank()) row.copy(catalogName = custom) else row
+            separateAnime(if (!custom.isNullOrBlank()) row.copy(catalogName = custom) else row)
         }
         val orderedRows = if (hideUnreleased) {
             val today = LocalDate.now()
@@ -775,7 +781,7 @@ internal suspend fun HomeViewModel.updateCatalogRowsPipeline() {
             // (e.g., catalogs disabled from home rows but selected for hero)
             val heroOnlyRows = selectedHeroCatalogSet
                 .filter { it !in orderedKeySet }
-                .mapNotNull { catalogSnapshot[it] }
+                .mapNotNull { catalogSnapshot[it]?.let(::separateAnime) }
             val heroOnlyFiltered = if (hideUnreleased) {
                 val today = LocalDate.now()
                 heroOnlyRows.map { it.filterReleasedItems(today) }
@@ -829,7 +835,7 @@ internal suspend fun HomeViewModel.updateCatalogRowsPipeline() {
         } else {
             val nonOrderedRows = catalogSnapshot.keys
                 .filter { it !in orderedKeySet }
-                .mapNotNull { catalogSnapshot[it] }
+                .mapNotNull { catalogSnapshot[it]?.let(::separateAnime) }
             if (hideUnreleased) {
                 val today = LocalDate.now()
                 nonOrderedRows.map { it.filterReleasedItems(today) }

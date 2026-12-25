@@ -59,7 +59,8 @@ class SearchViewModel @Inject constructor(
     private val watchedSeriesStateHolder: com.nuvio.tv.data.local.WatchedSeriesStateHolder,
     val posterOptions: com.nuvio.tv.ui.components.posteroptions.PosterOptionsController,
     private val serverCatalog: ServerCatalog,
-    @ApplicationContext private val context: Context
+    @ApplicationContext private val context: Context,
+    private val malCatalogService: com.nuvio.tv.core.mal.MalCatalogService? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SearchUiState())
@@ -902,7 +903,8 @@ class SearchViewModel @Inject constructor(
     }
 
     private suspend fun searchAddons(): List<Addon> =
-        addonRepository.getInstalledAddons().first().enabledAddons() + serverCatalog.searchAddons.first()
+        addonRepository.getInstalledAddons().first().enabledAddons() + serverCatalog.searchAddons.first() +
+            listOfNotNull(malCatalogService?.activeAddon())
 
     private suspend fun loadDiscoverCatalogs() {
         if (_uiState.value.discoverLocation == DiscoverLocation.OFF) return

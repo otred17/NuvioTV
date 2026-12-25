@@ -307,6 +307,7 @@ android {
             isEnable = !buildingAppBundle
             reset()
             include("armeabi-v7a")
+            if (providers.gradleProperty("filmrEmulatorAbi").orNull == "true") include("x86_64")
             isUniversalApk = false
         }
     }

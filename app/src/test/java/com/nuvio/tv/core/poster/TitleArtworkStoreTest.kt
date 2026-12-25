@@ -10,6 +10,7 @@ import com.nuvio.tv.data.remote.api.TmdbApi
 import com.nuvio.tv.data.remote.api.TmdbImage
 import com.nuvio.tv.data.remote.api.TmdbImagesResponse
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.CoroutineScope
@@ -83,8 +84,11 @@ class TitleArtworkStoreTest {
                     )
                 )
             }
-            val auth = mockk<AuthManager> { every { isAuthenticated } returns false }
-            val sync = mockk<ProfileSettingsSyncService>()
+            var signedIn = false
+            val auth = mockk<AuthManager> { every { isAuthenticated } answers { signedIn } }
+            val sync = mockk<ProfileSettingsSyncService> {
+                coEvery { pushCurrentProfileToRemote() } returns Result.success(Unit)
+            }
             fun newStore() = TitleArtworkStore(profile, factory, service, api, auth, sync)
             val store = newStore()
             val target = TitleArtworkTarget("tt12345", "movie")
@@ -111,6 +115,9 @@ class TitleArtworkStoreTest {
             assertNull(other.path(target, TitleArtworkSlot.BACKDROP))
             val refused = runCatching { store.save(1, catalog, mapOf(TitleArtworkSlot.CARD to "/card.jpg")) }
             assertTrue(refused.isFailure)
+            signedIn = true
+            assertEquals(TitleArtworkSaveStatus.SYNCED, store.save(2, catalog, mapOf(TitleArtworkSlot.POSTER to "/arabic.jpg")))
+            coVerify(exactly = 1) { sync.pushCurrentProfileToRemote() }
         } finally {
             scope.cancel()
         }

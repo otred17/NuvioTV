@@ -838,6 +838,7 @@ fun ModernHomeContent(
                         resolvedHero?.copy(backdrop = manualBackdrop ?: resolvedHero.backdrop, poster = manualPoster ?: resolvedHero.poster)
                     } else resolvedHero
                     val heroBackdrop = firstNonBlank(
+                        manualBackdrop,
                         effectiveHero?.backdrop,
                         resolvedHero?.imageUrl,
                         resolvedHero?.poster,
