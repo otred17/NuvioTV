@@ -282,6 +282,8 @@ internal fun AddonFilterChips(
     onUpKey: (() -> Unit)? = null,
     onFocusIndexChanged: (Int) -> Unit = {},
     chipListState: LazyListState = rememberLazyListState(),
+    pluginToggles: List<com.nuvio.tv.ui.screens.stream.PluginToggleItem> = emptyList(),
+    onTogglePlugin: (String, Boolean) -> Unit = { _, _ -> },
     debugTag: String = "AddonFilterChips"
 ) {
     val isRtl = isRtlLayout()
@@ -497,6 +499,21 @@ internal fun AddonFilterChips(
                         }
                     }
             )
+        }
+        if (pluginToggles.isNotEmpty()) {
+            items(
+                count = pluginToggles.size,
+                key = { "cs_plugin_${pluginToggles[it].id}" }
+            ) { pIdx ->
+                val plugin = pluginToggles[pIdx]
+                SourceStatusFilterChip(
+                    name = plugin.name,
+                    isSelected = plugin.enabled,
+                    status = SourceChipStatus.SUCCESS,
+                    isSelectable = true,
+                    onClick = { onTogglePlugin(plugin.id, !plugin.enabled) }
+                )
+            }
         }
     }
 }

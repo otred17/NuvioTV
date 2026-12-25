@@ -1006,7 +1006,9 @@ private fun RightStreamSection(
                             externalFocusRequesters = chipFocusRequesters,
                             externalOrderedNames = orderedAddonNames,
                             chipListState = chipListState,
-                            debugTag = "StreamScreen"
+                            pluginToggles = pluginToggles,
+                        onTogglePlugin = onTogglePlugin,
+                        debugTag = "StreamScreen"
                         )
                     }
                 }
