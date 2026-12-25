@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mal_title">MyAnimeList</string>
+    <string name="mal_subtitle">Anime catalogs from MyAnimeList; artwork and localized details from TMDB</string>
+    <string name="mal_enabled">Enable MyAnimeList</string>
+    <string name="mal_enabled_subtitle">Browse and search anime only</string>
+    <string name="mal_client_id">MyAnimeList Client ID</string>
+    <string name="mal_client_subtitle">Required for the official public API</string>
+    <string name="mal_client_dialog">Create your own application at myanimelist.net/apiconfig, then enter its Client ID. No password or client secret is required.</string>
+    <string name="mal_not_configured">Not configured</string>
+    <string name="mal_configured">Configured</string>
+    <string name="mal_invalid_client">Could not validate the Client ID. Check the ID and your internet connection.</string>
+    <string name="mal_missing_client">Enable MyAnimeList and configure your Client ID first.</string>
+    <string name="mal_unavailable">MyAnimeList is unavailable. Try again later.</string>
+    <string name="mal_top_series">Top anime series</string>
+    <string name="mal_airing">Currently airing anime</string>
+    <string name="mal_movies">Top anime movies</string>
+    <string name="mal_home_row">Show this MyAnimeList row on Home</string>
+    <string name="mal_search_series">MyAnimeList anime series</string>
+    <string name="mal_search_movies">MyAnimeList anime movies</string>
+    <string name="mal_artwork">Prefer Arabic anime posters</string>
+    <string name="mal_artwork_subtitle">Use Arabic TMDB artwork when available</string>
+    <string name="mal_synopsis">Anime synopsis</string>
+    <string name="mal_synopsis_subtitle">Show Arabic TMDB synopses on anime catalog cards when available</string>
+    <string name="mal_tmdb_subtitle">Movies and series; anime catalogs use MyAnimeList when configured</string>
+</resources>

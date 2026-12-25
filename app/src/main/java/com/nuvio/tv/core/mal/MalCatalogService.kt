@@ -1,0 +1,269 @@
+package com.nuvio.tv.core.mal
+
+import android.content.Context
+import com.nuvio.tv.BuildConfig
+import com.nuvio.tv.R
+import com.nuvio.tv.core.network.NetworkResult
+import com.nuvio.tv.data.local.MalSettingsDataStore
+import com.nuvio.tv.data.remote.api.TmdbApi
+import com.nuvio.tv.data.remote.api.TmdbDetailsResponse
+import com.nuvio.tv.domain.model.Addon
+import com.nuvio.tv.domain.model.CatalogRow
+import com.nuvio.tv.domain.model.ContentType
+import com.nuvio.tv.domain.model.MetaPreview
+import com.nuvio.tv.domain.model.PosterShape
+import com.squareup.moshi.Moshi
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.OkHttpClient
+import retrofit2.Retrofit
+import retrofit2.converter.moshi.MoshiConverterFactory
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
+import javax.inject.Inject
+import javax.inject.Named
+import javax.inject.Singleton
+
+@Singleton
+class MalCatalogService @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val settingsStore: MalSettingsDataStore,
+    private val tmdbApi: TmdbApi,
+    @Named("tmdb") tmdbRetrofit: Retrofit,
+    moshi: Moshi
+) {
+    private val malApi = Retrofit.Builder()
+        .baseUrl(MAL_ADDON_BASE + "/")
+        // Client ID is sent only to the official HTTPS host; never follow redirects.
+        .client(OkHttpClient.Builder()
+            .connectTimeout(6, TimeUnit.SECONDS)
+            .readTimeout(8, TimeUnit.SECONDS)
+            .callTimeout(10, TimeUnit.SECONDS)
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .build())
+        .addConverterFactory(MoshiConverterFactory.create(moshi))
+        .build().create(MalCatalogApi::class.java)
+    private val tmdbSearchApi = tmdbRetrofit.create(MalTmdbSearchApi::class.java)
+    private val malRequests = Semaphore(2)
+    private val mapRequests = Semaphore(3)
+
+    private data class Mapping(val english: MalTmdbCandidate, val localized: TmdbDetailsResponse)
+    private data class CachedMapping(val mapping: Mapping, val expiresAt: Long)
+    private val mappings = ConcurrentHashMap<Int, CachedMapping>()
+
+    private data class Available(val profile: Int, val revision: Long, val expiresAt: Long)
+    @Volatile private var available: Available? = null
+
+    val settings = settingsStore.settings
+
+    suspend fun activeAddon(): Addon? = addonFor(settingsStore.snapshot())
+
+    fun addonFor(settings: MalSettings): Addon? =
+        if (settings.profileId != settingsStore.activeProfileId()) null else malCatalogAddon(
+            settings,
+            context.getString(R.string.mal_top_series),
+            context.getString(R.string.mal_airing),
+            context.getString(R.string.mal_movies),
+            context.getString(R.string.mal_search_series),
+            context.getString(R.string.mal_search_movies)
+        )
+
+    suspend fun validateClientId(raw: String): Boolean {
+        val value = raw.trim()
+        if (value.length !in 1..128 || !value.all { it.isLetterOrDigit() || it == '-' || it == '_' }) return false
+        return try {
+            malRequests.withPermit { malApi.ranking(value, "tv", 1, 0).isSuccessful }
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun hasWorkingCatalog(): Boolean {
+        val state = settingsStore.settings.value
+        val stamp = available ?: return false
+        return state.configured && state.profileId == settingsStore.activeProfileId() &&
+            stamp.profile == state.profileId && stamp.revision == state.revision &&
+            stamp.expiresAt > System.currentTimeMillis()
+    }
+
+    /** Keep original entries whenever MAL is absent/unavailable, or anime identity is ambiguous. */
+    fun separateTmdbItems(addonId: String, addonName: String, items: List<MetaPreview>): List<MetaPreview> =
+        if (hasWorkingCatalog() && isTmdbCatalog(addonId, addonName)) {
+            // The trusted mapped TMDB identity also catches rows where an addon omitted genres.
+            val mapped = mappings.values.map { it.mapping }.map { mapping ->
+                val actualType = if (!mapping.english.releaseDate.isNullOrBlank()) ContentType.MOVIE else ContentType.SERIES
+                actualType to ("tmdb:" + mapping.english.id)
+            }.toSet()
+            items.filterNot { item -> isKnownAnime(item) || (item.type to item.id) in mapped }
+        } else items
+
+    suspend fun catalog(
+        catalogId: String, catalogName: String, type: String, skip: Int, extraArgs: Map<String, String>
+    ): NetworkResult<CatalogRow> {
+        val settings = settingsStore.snapshot()
+        if (!settings.configured || settings.profileId != settingsStore.activeProfileId()) {
+            return NetworkResult.Error(context.getString(R.string.mal_missing_client))
+        }
+        val movie = catalogId == MAL_MOVIES || catalogId == MAL_SEARCH_MOVIES
+        val expectedType = if (movie) "movie" else "series"
+        if (type != expectedType || catalogId !in setOf(MAL_TOP_SERIES, MAL_AIRING, MAL_MOVIES, MAL_SEARCH_SERIES, MAL_SEARCH_MOVIES)) {
+            return NetworkResult.Error(context.getString(R.string.mal_unavailable))
+        }
+        if (catalogId == MAL_TOP_SERIES && !settings.topSeries ||
+            catalogId == MAL_AIRING && !settings.airing || catalogId == MAL_MOVIES && !settings.movies) {
+            return NetworkResult.Error(context.getString(R.string.mal_unavailable))
+        }
+        val offset = skip.coerceIn(0, 10000)
+        val search = catalogId == MAL_SEARCH_SERIES || catalogId == MAL_SEARCH_MOVIES
+        val query = extraArgs["search"].orEmpty().trim().take(150)
+        if (search && query.length < 2) {
+            return NetworkResult.Success(row(catalogId, catalogName, expectedType, offset, offset, emptyList(), false, extraArgs))
+        }
+
+        return try {
+            var nextOffset = offset
+            var hasMore = false
+            var mapped = emptyList<MetaPreview>()
+            // At most two bounded pages when the first has no safely mapped titles.
+            for (attempt in 0..1) {
+                val response = malRequests.withPermit {
+                    if (search) malApi.search(settings.clientId, query, MAL_PAGE_SIZE, nextOffset)
+                    else malApi.ranking(settings.clientId, when (catalogId) {
+                        MAL_AIRING -> "airing"
+                        MAL_MOVIES -> "movie"
+                        else -> "tv"
+                    }, MAL_PAGE_SIZE, nextOffset)
+                }
+                val page = response.body()
+                if (!response.isSuccessful || page == null) {
+                    if (available?.profile == settings.profileId) available = null
+                    return NetworkResult.Error(context.getString(R.string.mal_unavailable), response.code())
+                }
+                // Only supported movies and episodic television; do not invent episode mappings for OVAs.
+                val nodes = page.data.map { it.node }
+                    .filter { it.id > 0 && it.nsfw != "black" && it.mediaType == (if (movie) "movie" else "tv") }
+                mapped = coroutineScope {
+                    nodes.map { node ->
+                        async {
+                            mapRequests.withPermit {
+                                withTimeoutOrNull(10_000L) {
+                                    try {
+                                        resolve(node)?.let { preview(node, it, settings) }
+                                    } catch (cancel: CancellationException) {
+                                        throw cancel
+                                    } catch (_: Exception) {
+                                        null
+                                    }
+                                }
+                            }
+                        }
+                    }.awaitAll().filterNotNull().distinctBy { it.id }
+                }
+                nextOffset += page.data.size
+                hasMore = page.data.isNotEmpty() && !page.paging?.next.isNullOrBlank()
+                if (mapped.isNotEmpty() || !hasMore || search) break
+            }
+
+            // A profile change or config revision while fetching must not publish stale results.
+            val nowSettings = settingsStore.snapshot()
+            if (nowSettings.profileId != settings.profileId || nowSettings.revision != settings.revision) {
+                return NetworkResult.Error(context.getString(R.string.mal_unavailable))
+            }
+            if (mapped.isNotEmpty()) {
+                available = Available(settings.profileId, settings.revision, System.currentTimeMillis() + 20 * 60_000L)
+            }
+            NetworkResult.Success(row(catalogId, catalogName, expectedType, offset, nextOffset, mapped, hasMore, extraArgs))
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            if (available?.profile == settings.profileId) available = null
+            NetworkResult.Error(context.getString(R.string.mal_unavailable))
+        }
+    }
+
+    private fun row(
+        catalogId: String, catalogName: String, type: String, offset: Int, nextOffset: Int,
+        items: List<MetaPreview>, hasMore: Boolean, extraArgs: Map<String, String>
+    ) = CatalogRow(
+        addonId = MAL_ADDON_ID, addonName = "MyAnimeList", addonBaseUrl = MAL_ADDON_BASE,
+        catalogId = catalogId, catalogName = catalogName,
+        type = ContentType.fromString(type), rawType = type, items = items,
+        hasMore = hasMore, supportsSkip = true, currentPage = offset / MAL_PAGE_SIZE,
+        skipStep = MAL_PAGE_SIZE, nextSkip = nextOffset, extraArgs = extraArgs
+    )
+
+    private suspend fun resolve(node: MalAnimeNode): Mapping? {
+        val now = System.currentTimeMillis()
+        mappings[node.id]?.takeIf { it.expiresAt > now }?.let { return it.mapping }
+        val key = BuildConfig.TMDB_API_KEY.takeIf { it.isNotBlank() } ?: return null
+        val movie = node.mediaType == "movie"
+        val kind = if (movie) "movie" else "tv"
+        // English/original aliases only. Distinct results across queries must still be unambiguous.
+        val names = listOf(node.title, node.alternativeTitles?.en, node.alternativeTitles?.ja)
+            .mapNotNull { it?.trim()?.takeIf(String::isNotBlank) }.distinctBy(::normalizeAnimeTitle).take(3)
+        val candidates = mutableListOf<MalTmdbCandidate>()
+        for (name in names) {
+            val response = tmdbSearchApi.search(kind, key, name)
+            if (response.isSuccessful) candidates += response.body()?.results.orEmpty()
+        }
+        val selected = selectAnimeTmdbMatch(node, candidates) ?: return null
+        val details = if (movie) tmdbApi.getMovieDetails(selected.id, key, "ar-SA")
+            else tmdbApi.getTvDetails(selected.id, key, "ar-SA")
+        val localized = details.body()?.takeIf {
+            details.isSuccessful && it.id == selected.id && isJapaneseAnimation(
+                it.genres.orEmpty().map { g -> g.id }, it.originalLanguage,
+                it.originCountry.orEmpty() + it.productionCountries.orEmpty().mapNotNull { c -> c.iso31661 }
+            )
+        } ?: return null
+        val entry = Mapping(selected, localized)
+        // Bound the in-memory cache; no client ID, anime user data or streaming link is stored.
+        if (mappings.size >= 256) mappings.clear()
+        mappings[node.id] = CachedMapping(entry, now + 30 * 60_000L)
+        return entry
+    }
+
+    private fun image(path: String?, size: String): String? =
+        path?.takeIf { it.startsWith("/") && !it.startsWith("//") }
+            ?.let { "https://image.tmdb.org/t/p/" + size + it }
+
+    private fun preview(node: MalAnimeNode, mapping: Mapping, settings: MalSettings): MetaPreview? {
+        val movie = node.mediaType == "movie"
+        val detail = mapping.localized
+        val raw = mapping.english
+        val title = (if (movie) detail.title else detail.name)?.takeIf(String::isNotBlank)
+            ?: (if (movie) raw.title else raw.name)?.takeIf(String::isNotBlank)
+            ?: node.title
+        val path = if (settings.preferArabicArtwork) detail.posterPath ?: raw.posterPath
+            else raw.posterPath ?: detail.posterPath
+        val backdrop = detail.backdropPath ?: raw.backdropPath
+        val poster = image(path, "w500") ?: image(backdrop, "w780") ?: return null
+        return MetaPreview(
+            // Use the same canonical identity as native TMDB recommendations.
+            id = "tmdb:" + detail.id,
+            type = if (movie) ContentType.MOVIE else ContentType.SERIES,
+            name = title,
+            poster = poster,
+            posterShape = PosterShape.POSTER,
+            background = image(backdrop, "w1280"),
+            logo = null,
+            description = detail.overview?.takeIf { settings.synopsis && it.isNotBlank() },
+            releaseInfo = (if (movie) detail.releaseDate else detail.firstAirDate)?.take(4),
+            // MAL scores are not IMDb scores; never put a MAL rating under an IMDb label.
+            imdbRating = null,
+            genres = detail.genres.orEmpty().mapNotNull { it.name?.takeIf(String::isNotBlank) },
+            runtime = (detail.runtime ?: detail.episodeRunTime?.firstOrNull())?.toString(),
+            status = detail.status,
+            language = detail.originalLanguage,
+            country = "JP"
+        )
+    }
+}

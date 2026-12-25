@@ -4,6 +4,8 @@ import android.content.Context
 import android.os.SystemClock
 import android.util.Log
 import com.nuvio.tv.core.network.NetworkResult
+import com.nuvio.tv.core.mal.MalCatalogService
+import com.nuvio.tv.core.mal.isMalCatalog
 import com.nuvio.tv.core.network.safeApiCall
 import com.nuvio.tv.core.poster.withCustomPosterUrls
 import com.nuvio.tv.core.profile.ProfileManager
@@ -48,7 +50,8 @@ class CatalogRepositoryImpl(
     private val serverCatalog: ServerCatalog,
     private val activeProfileIdFlow: StateFlow<Int>? = null,
     prefetchDispatcher: CoroutineDispatcher = Dispatchers.IO,
-    private val elapsedRealtimeMs: () -> Long = SystemClock::elapsedRealtime
+    private val elapsedRealtimeMs: () -> Long = SystemClock::elapsedRealtime,
+    private val malCatalogService: MalCatalogService? = null
 ) : CatalogRepository {
     @Inject
     constructor(
@@ -56,7 +59,8 @@ class CatalogRepositoryImpl(
         api: AddonApi,
         layoutPreferenceDataStore: LayoutPreferenceDataStore,
         serverCatalog: ServerCatalog,
-        profileManager: ProfileManager
+        profileManager: ProfileManager,
+        malCatalogService: MalCatalogService
     ) : this(
         context = context,
         api = api,
@@ -64,7 +68,8 @@ class CatalogRepositoryImpl(
         serverCatalog = serverCatalog,
         activeProfileIdFlow = profileManager.activeProfileId,
         prefetchDispatcher = Dispatchers.IO,
-        elapsedRealtimeMs = SystemClock::elapsedRealtime
+        elapsedRealtimeMs = SystemClock::elapsedRealtime,
+        malCatalogService = malCatalogService
     )
 
     companion object {
@@ -132,7 +137,7 @@ class CatalogRepositoryImpl(
         posterScreen: com.nuvio.tv.core.poster.CustomPosterScreen,
         profileId: Int?
     ) {
-        if (ServerCatalog.isServerAddon(addonBaseUrl)) return
+        if (ServerCatalog.isServerAddon(addonBaseUrl) || isMalCatalog(addonId, addonBaseUrl)) return
         val currentActiveProfileId = activeProfileIdFlow?.value
         val targetProfileId = profileId ?: currentActiveProfileId ?: 1
         if (profileId != null && currentActiveProfileId != null && currentActiveProfileId != profileId) {
@@ -229,6 +234,13 @@ class CatalogRepositoryImpl(
         bypassPrefetch: Boolean
     ): Flow<NetworkResult<CatalogRow>> = flow {
         emit(NetworkResult.Loading)
+
+        if (isMalCatalog(addonId, addonBaseUrl)) {
+            val result = malCatalogService?.catalog(catalogId, catalogName, type, skip, extraArgs)
+                ?: NetworkResult.Error(context.getString(com.nuvio.tv.R.string.mal_unavailable))
+            emit(result)
+            return@flow
+        }
 
         if (ServerCatalog.isServerAddon(addonBaseUrl)) {
             val row = try {
@@ -329,12 +341,13 @@ class CatalogRepositoryImpl(
                     .let { flow -> flow.first() }
                 val enabledScreens = layoutPreferenceDataStore.customPosterEnabledScreens.first()
 
-                val items = result.data.metas
+                val mappedItems = result.data.metas
                     .mapNotNull { it?.toDomainOrNull(type, addonBaseUrl) }
                     .distinctBy { it.id }
                     .withCustomPosterUrls(
                         com.nuvio.tv.core.poster.patternForScreen(posterPattern, posterScreen, enabledScreens)
                     )
+                val items = malCatalogService?.separateTmdbItems(addonId, addonName, mappedItems) ?: mappedItems
                 Log.d(
                     TAG,
                     "Catalog fetch success addonId=$addonId type=$type catalogId=$catalogId items=${items.size}"

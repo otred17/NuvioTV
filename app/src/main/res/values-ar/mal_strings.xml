@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mal_title">MyAnimeList • الأنمي</string>
+    <string name="mal_subtitle">كتالوجات الأنمي من MyAnimeList، والصور والمعلومات العربية من TMDB</string>
+    <string name="mal_enabled">تفعيل MyAnimeList</string>
+    <string name="mal_enabled_subtitle">تصفح الأنمي والبحث عنه فقط</string>
+    <string name="mal_client_id">معرّف تطبيق MyAnimeList</string>
+    <string name="mal_client_subtitle">مطلوب للاتصال بواجهة الخدمة الرسمية</string>
+    <string name="mal_client_dialog">أنشئ تطبيقك في myanimelist.net/apiconfig، ثم أدخل Client ID. لا تحتاج إلى كلمة المرور أو المفتاح السري.</string>
+    <string name="mal_not_configured">غير مهيأ</string>
+    <string name="mal_configured">تم الإعداد</string>
+    <string name="mal_invalid_client">تعذر التحقق من المعرّف. تأكد من المعرّف والاتصال بالإنترنت.</string>
+    <string name="mal_missing_client">فعّل MyAnimeList وأدخل معرّف التطبيق أولاً.</string>
+    <string name="mal_unavailable">MyAnimeList غير متاح حالياً. حاول لاحقاً.</string>
+    <string name="mal_top_series">أعلى مسلسلات الأنمي تقييماً</string>
+    <string name="mal_airing">الأنمي الجاري عرضه</string>
+    <string name="mal_movies">أعلى أفلام الأنمي تقييماً</string>
+    <string name="mal_home_row">عرض هذا التصنيف من MyAnimeList في الرئيسية</string>
+    <string name="mal_search_series">مسلسلات الأنمي - MyAnimeList</string>
+    <string name="mal_search_movies">أفلام الأنمي - MyAnimeList</string>
+    <string name="mal_artwork">تفضيل بوسترات الأنمي العربية</string>
+    <string name="mal_artwork_subtitle">استخدام صور TMDB العربية عند توفرها</string>
+    <string name="mal_synopsis">قصة الأنمي</string>
+    <string name="mal_synopsis_subtitle">عرض قصة الأنمي العربية من TMDB في الكتالوج عند توفرها</string>
+    <string name="mal_tmdb_subtitle">الأفلام والمسلسلات؛ كتالوج الأنمي مستقل عند تهيئة MyAnimeList</string>
+</resources>

@@ -110,6 +110,7 @@ private enum class IntegrationSettingsSection {
     Debrid,
     Usenet,
     Tmdb,
+    Mal,
     MdbList,
     AnimeSkip
 }
@@ -251,6 +252,7 @@ fun SettingsScreen(
     val integrationDebridFocusRequester = remember { FocusRequester() }
     val integrationUsenetFocusRequester = remember { FocusRequester() }
     val integrationTmdbFocusRequester = remember { FocusRequester() }
+    val integrationMalFocusRequester = remember { FocusRequester() }
     val integrationMdbListFocusRequester = remember { FocusRequester() }
     val integrationAnimeSkipFocusRequester = remember { FocusRequester() }
     var integrationSection by remember { mutableStateOf(IntegrationSettingsSection.Hub) }
@@ -669,6 +671,7 @@ fun SettingsScreen(
                                 integrationDebridFocusRequester = integrationDebridFocusRequester,
                                 integrationUsenetFocusRequester = integrationUsenetFocusRequester,
                                 integrationTmdbFocusRequester = integrationTmdbFocusRequester,
+                                integrationMalFocusRequester = integrationMalFocusRequester,
                                 integrationMdbListFocusRequester = integrationMdbListFocusRequester,
                                 integrationAnimeSkipFocusRequester = integrationAnimeSkipFocusRequester,
                                 onNavigateToManageProfiles = onNavigateToManageProfiles,
@@ -833,6 +836,7 @@ fun SettingsScreen(
                         integrationDebridFocusRequester = integrationDebridFocusRequester,
                         integrationUsenetFocusRequester = integrationUsenetFocusRequester,
                         integrationTmdbFocusRequester = integrationTmdbFocusRequester,
+                        integrationMalFocusRequester = integrationMalFocusRequester,
                         integrationMdbListFocusRequester = integrationMdbListFocusRequester,
                         integrationAnimeSkipFocusRequester = integrationAnimeSkipFocusRequester,
                         onNavigateToManageProfiles = onNavigateToManageProfiles,
@@ -867,6 +871,7 @@ private fun SettingsDetailPane(
     integrationDebridFocusRequester: FocusRequester,
     integrationUsenetFocusRequester: FocusRequester,
     integrationTmdbFocusRequester: FocusRequester,
+    integrationMalFocusRequester: FocusRequester,
     integrationMdbListFocusRequester: FocusRequester,
     integrationAnimeSkipFocusRequester: FocusRequester,
     onNavigateToManageProfiles: () -> Unit,
@@ -968,6 +973,7 @@ private fun SettingsDetailPane(
             debridFocusRequester = integrationDebridFocusRequester,
             usenetFocusRequester = integrationUsenetFocusRequester,
             tmdbFocusRequester = integrationTmdbFocusRequester,
+            malFocusRequester = integrationMalFocusRequester,
             mdbListFocusRequester = integrationMdbListFocusRequester,
             animeSkipFocusRequester = integrationAnimeSkipFocusRequester,
             autoFocusEnabled = allowDetailAutofocus
@@ -1094,6 +1100,7 @@ private fun IntegrationSettingsContent(
     debridFocusRequester: FocusRequester,
     usenetFocusRequester: FocusRequester,
     tmdbFocusRequester: FocusRequester,
+    malFocusRequester: FocusRequester,
     mdbListFocusRequester: FocusRequester,
     animeSkipFocusRequester: FocusRequester,
     autoFocusEnabled: Boolean
@@ -1107,6 +1114,7 @@ private fun IntegrationSettingsContent(
         IntegrationSettingsSection.Debrid -> debridFocusRequester
         IntegrationSettingsSection.Usenet -> usenetFocusRequester
         IntegrationSettingsSection.Tmdb -> tmdbFocusRequester
+        IntegrationSettingsSection.Mal -> malFocusRequester
         IntegrationSettingsSection.MdbList -> mdbListFocusRequester
         IntegrationSettingsSection.AnimeSkip -> animeSkipFocusRequester
     }
@@ -1121,6 +1129,7 @@ private fun IntegrationSettingsContent(
             IntegrationSettingsSection.Debrid -> debridFocusRequester
             IntegrationSettingsSection.Usenet -> usenetFocusRequester
             IntegrationSettingsSection.Tmdb -> tmdbFocusRequester
+            IntegrationSettingsSection.Mal -> malFocusRequester
             IntegrationSettingsSection.MdbList -> mdbListFocusRequester
             IntegrationSettingsSection.AnimeSkip -> animeSkipFocusRequester
         }
@@ -1178,10 +1187,23 @@ private fun IntegrationSettingsContent(
                             item(key = "integration_hub_tmdb") {
                                 SettingsActionRow(
                                     title = "TMDB",
-                                    subtitle = stringResource(R.string.settings_tmdb_subtitle),
+                                    subtitle = stringResource(R.string.mal_tmdb_subtitle),
                                     leadingRawIconRes = R.raw.mdblist_tmdb,
                                     onClick = { onSelectSection(IntegrationSettingsSection.Tmdb) },
                                     modifier = if (hubEntryTargetSection == IntegrationSettingsSection.Tmdb) {
+                                        Modifier.focusRequester(hubEntryFocusRequester)
+                                    } else {
+                                        Modifier
+                                    }
+                                )
+                            }
+                            item(key = "integration_hub_mal") {
+                                SettingsActionRow(
+                                    title = stringResource(R.string.mal_title),
+                                    subtitle = stringResource(R.string.mal_subtitle),
+                                    leadingIcon = Icons.Default.GridView,
+                                    onClick = { onSelectSection(IntegrationSettingsSection.Mal) },
+                                    modifier = if (hubEntryTargetSection == IntegrationSettingsSection.Mal) {
                                         Modifier.focusRequester(hubEntryFocusRequester)
                                     } else {
                                         Modifier
@@ -1235,6 +1257,10 @@ private fun IntegrationSettingsContent(
             TmdbSettingsContent(
                 initialFocusRequester = tmdbFocusRequester
             )
+        }
+
+        IntegrationSettingsSection.Mal -> {
+            MalSettingsContent(initialFocusRequester = malFocusRequester)
         }
 
         IntegrationSettingsSection.MdbList -> {
