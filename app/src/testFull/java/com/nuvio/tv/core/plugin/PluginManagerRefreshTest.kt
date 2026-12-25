@@ -265,7 +265,7 @@ class PluginManagerRefreshTest {
     }
 
     @Test
-    fun `refreshing a JS repository with only manifest-disabled scrapers still enables newly recovered scrapers`() = runBlocking {
+    fun `refreshing a JS repository keeps newly recovered scrapers disabled by the existing opt-in policy`() = runBlocking {
         val server = MockWebServer()
         val code = "module.exports = {}"
         server.enqueue(
@@ -306,7 +306,9 @@ class PluginManagerRefreshTest {
 
         val byId = savedSlot.captured.associateBy { it.id }
         assertFalse(byId.getValue("repo-partial:disabled-in-manifest").enabled)
-        assertTrue(byId.getValue("repo-partial:recovered").enabled)
+        // The artwork/MAL base already defaults newly downloaded JS to disabled.
+        // Preserve that opt-in behavior: this release restores only CloudStream (DEX).
+        assertFalse(byId.getValue("repo-partial:recovered").enabled)
         server.shutdown()
     }
 
