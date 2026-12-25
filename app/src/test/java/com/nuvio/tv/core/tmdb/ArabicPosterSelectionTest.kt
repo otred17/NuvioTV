@@ -46,6 +46,7 @@ class ArabicPosterSelectionTest {
         assertEquals("tmdb:17", arabicPosterLookupId("addon:abc", null, 17))
         assertEquals("tt1234567", arabicPosterLookupId("imdb:tt1234567:1:2", null))
         assertEquals("tmdb:17", arabicPosterLookupId("tmdb:tv:17:1:2", null))
+        assertNull(arabicPosterLookupId("tmdb:tv:17:1:2", null, mediaType = "movie"))
         assertNull(arabicPosterLookupId("17", null))
     }
 

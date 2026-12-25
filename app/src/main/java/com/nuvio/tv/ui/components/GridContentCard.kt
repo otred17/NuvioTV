@@ -218,11 +218,11 @@ fun GridContentCard(
                 val effectiveImageUrl = manualArt ?: rememberArabicPosterUrl(
                     contentId = item.id, contentType = item.apiType, original = originalImageUrl,
                     imdbId = item.imdbId,
-            explicitTmdbId = item.explicitTmdbId,
-            title = item.name,
-            releaseInfo = item.releaseInfo,
-            released = item.released,
-            allowTitleLookup = allowArabicPosterTitleLookup(item.sourceAddonBaseUrl),
+                    explicitTmdbId = item.explicitTmdbId,
+                    title = item.name,
+                    releaseInfo = item.releaseInfo,
+                    released = item.released,
+                    allowTitleLookup = allowArabicPosterTitleLookup(item.sourceAddonBaseUrl),
                     eligible = !globalLandscape && item.posterShape == com.nuvio.tv.domain.model.PosterShape.POSTER &&
                         (item.rawPosterUrl.isNullOrBlank() || item.rawPosterUrl == item.poster)
                 )

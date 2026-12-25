@@ -32,13 +32,16 @@ internal fun arabicPosterMediaType(type: String): String? =
         else -> null
     }
 
-internal fun arabicPosterLookupId(contentId: String, imdbId: String?, explicitTmdbId: Int? = null): String? {
+internal fun arabicPosterLookupId(contentId: String, imdbId: String?, explicitTmdbId: Int? = null, mediaType: String? = null): String? {
     val clean = contentId.trim().removePrefix("movie:").removePrefix("series:")
     val imdb = Regex("^tt[0-9]+$", RegexOption.IGNORE_CASE)
     val imdbCandidate = clean.removePrefix("imdb:").substringBefore(':')
     if (imdb.matches(imdbCandidate)) return imdbCandidate.lowercase(Locale.ROOT)
     if (clean.startsWith("tmdb:")) {
-        val numeric = clean.removePrefix("tmdb:").removePrefix("movie:").removePrefix("tv:")
+        val rest = clean.removePrefix("tmdb:")
+        val declaredType = arabicPosterMediaType(rest.substringBefore(':'))
+        if (mediaType != null && declaredType != null && mediaType != declaredType) return null
+        val numeric = rest.removePrefix("movie:").removePrefix("tv:")
             .removePrefix("series:").substringBefore(':')
         if ((numeric.toIntOrNull() ?: 0) > 0) return "tmdb:$numeric"
     }
@@ -110,7 +113,7 @@ class ArabicPosterResolver @Inject constructor(
     private fun key(
         id: String, type: String, imdbId: String?, explicitTmdbId: Int?,
         title: String?, year: Int?, allowTitleLookup: Boolean
-    ): String? = (arabicPosterLookupId(id, imdbId, explicitTmdbId)
+    ): String? = (arabicPosterLookupId(id, imdbId, explicitTmdbId, type)
         ?: titleLookupKey(title, year, allowTitleLookup))?.let { "$type:$it" }
     private fun entry(key: String): Result? = synchronized(cache) {
         cache[key]?.takeIf { it.until > SystemClock.elapsedRealtime() }
@@ -128,7 +131,7 @@ class ArabicPosterResolver @Inject constructor(
         explicitTmdbId: Int? = null, title: String? = null, year: Int? = null, allowTitleLookup: Boolean = false
     ): String? {
         val mediaType = arabicPosterMediaType(type) ?: return null
-        val lookupId = arabicPosterLookupId(id, imdbId, explicitTmdbId)
+        val lookupId = arabicPosterLookupId(id, imdbId, explicitTmdbId, mediaType)
         if (BuildConfig.TMDB_API_KEY.isBlank()) return null
         val requestKey = key(id, mediaType, imdbId, explicitTmdbId, title, year, allowTitleLookup) ?: return null
         entry(requestKey)?.let { return it.url(logo) }
@@ -149,8 +152,8 @@ class ArabicPosterResolver @Inject constructor(
                                 year.takeIf { mediaType == "movie" }, year.takeIf { mediaType == "tv" }
                             )
                             val body = response.body()?.takeIf { response.isSuccessful }
-                            if (body != null) ttl = 60 * 60 * 1000L
                             exactPosterIdentity(title, year, mediaType, body?.results.orEmpty(), body?.totalPages)
+                                .also { if (body != null && it == null) ttl = 60 * 60 * 1000L }
                         } else null
                         if (tmdbId == null || tmdbId <= 0) {
                             null

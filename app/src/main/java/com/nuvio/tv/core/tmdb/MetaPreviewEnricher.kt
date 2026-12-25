@@ -62,7 +62,7 @@ class MetaPreviewEnricher @Inject constructor(
         val tmdbDeferred = async {
             // Do not reinterpret an opaque add-on's numeric content id as a TMDB id.
             // Visible cards may use the strict title/year artwork fallback separately.
-            val lookupId = arabicPosterLookupId(item.id, item.imdbId, item.explicitTmdbId)
+            val lookupId = arabicPosterLookupId(item.id, item.imdbId, item.explicitTmdbId, arabicPosterMediaType(item.apiType))
                 ?: return@async null
             val tmdbId = tmdbService.ensureTmdbId(lookupId, item.apiType) ?: return@async null
             tmdbId.toIntOrNull()?.let { numericId ->
