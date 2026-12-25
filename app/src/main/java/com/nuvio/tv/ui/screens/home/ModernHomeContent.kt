@@ -80,6 +80,10 @@ import com.nuvio.tv.domain.model.FocusedPosterTrailerPlaybackTarget
 import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.ui.components.LoadingIndicator
 import com.nuvio.tv.ui.components.ContinueWatchingOptionsDialog
+import com.nuvio.tv.ui.components.LocalTitleArtwork
+import com.nuvio.tv.core.poster.TitleArtworkSlot
+import com.nuvio.tv.core.poster.TitleArtworkTarget
+import com.nuvio.tv.core.poster.artworkTarget
 import com.nuvio.tv.LocalSidebarExpanded
 import com.nuvio.tv.LocalContentFocusRequester
 import com.nuvio.tv.ui.util.LocalRecompositionHighlighterEnabled
@@ -760,7 +764,8 @@ fun ModernHomeContent(
                 }
             }
 
-            val resolvedHeroState = remember(activeCarouselItemState, enrichedPreviews, enrichingItemId, uiState.heroEnrichmentEnabled, uiState.homeImdbRatingsVisibility, failedEnrichmentIds) {
+            val artworkSnapshot = LocalTitleArtwork.current
+            val resolvedHeroState = remember(activeCarouselItemState, enrichedPreviews, enrichingItemId, uiState.heroEnrichmentEnabled, uiState.homeImdbRatingsVisibility, failedEnrichmentIds, artworkSnapshot) {
                 derivedStateOf {
                     val activeCarouselItem = activeCarouselItemState.value
                     val activeItemId = activeCarouselItem?.metaPreview?.id
@@ -821,14 +826,25 @@ fun ModernHomeContent(
                         item.heroPreview.backdrop?.takeIf { it.isNotBlank() }
                     }
                     
+                    val artworkTarget = enrichedItem?.artworkTarget() ?: activeCarouselItem?.metaPreview?.artworkTarget() ?:
+                        when (val payload = activeCarouselItem?.payload) {
+                            is ModernPayload.ContinueWatching -> payload.item.artworkTarget()
+                            is ModernPayload.Catalog -> TitleArtworkTarget(payload.itemId, payload.itemType)
+                            else -> null
+                        }
+                    val manualBackdrop = artworkTarget?.let { artworkSnapshot.url(it, TitleArtworkSlot.BACKDROP) }
+                    val manualPoster = artworkTarget?.let { artworkSnapshot.url(it, TitleArtworkSlot.POSTER) }
+                    val effectiveHero = if (manualBackdrop != null || manualPoster != null) {
+                        resolvedHero?.copy(backdrop = manualBackdrop ?: resolvedHero.backdrop, poster = manualPoster ?: resolvedHero.poster)
+                    } else resolvedHero
                     val heroBackdrop = firstNonBlank(
-                        resolvedHero?.backdrop,
+                        effectiveHero?.backdrop,
                         resolvedHero?.imageUrl,
                         resolvedHero?.poster,
                         activeRowFallbackBackdrop
                     )
                     
-                    Triple(heroBackdrop, resolvedHero, effectiveEnrichmentActive)
+                    Triple(heroBackdrop, effectiveHero, effectiveEnrichmentActive)
                 }
             }
 

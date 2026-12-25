@@ -1,5 +1,8 @@
 package com.nuvio.tv.ui.components
 
+import com.nuvio.tv.core.poster.artworkTarget
+import com.nuvio.tv.core.poster.TitleArtworkSlot
+
 import com.nuvio.tv.core.translate.rememberTranslatedDescription
 
 import android.view.KeyEvent as AndroidKeyEvent
@@ -278,7 +281,10 @@ fun ContentCard(
         } else {
             item.poster
         }
-        val imageUrl = rememberArabicPosterUrl(
+        val manualArt = LocalTitleArtwork.current.url(item.artworkTarget(),
+            if (globalLandscape || isBackdropExpanded || item.posterShape != com.nuvio.tv.domain.model.PosterShape.POSTER)
+                TitleArtworkSlot.CARD else TitleArtworkSlot.POSTER)
+        val imageUrl = manualArt ?: rememberArabicPosterUrl(
             contentId = item.id, contentType = item.apiType, original = originalImageUrl,
             imdbId = item.imdbId,
             eligible = !globalLandscape && !isBackdropExpanded && !isPlaceholderItem &&

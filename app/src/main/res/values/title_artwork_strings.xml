@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="title_artwork_change">Change artwork</string>
+    <string name="title_artwork_poster">Portrait poster</string>
+    <string name="title_artwork_card">Wide card image</string>
+    <string name="title_artwork_backdrop">Background</string>
+    <string name="title_artwork_source">TMDB images (includes titles found by IMDb ID).</string>
+    <string name="title_artwork_loading">Loading available images…</string>
+    <string name="title_artwork_load_error">Could not load images for this title from TMDB.</string>
+    <string name="title_artwork_retry">Try again</string>
+    <string name="title_artwork_empty">No images available for this type.</string>
+    <string name="title_artwork_selected">Selected ✓</string>
+    <string name="title_artwork_no_language">No language</string>
+    <string name="title_artwork_restore">Restore default for this type</string>
+    <string name="title_artwork_save_error">Could not save this selection.</string>
+    <string name="title_artwork_synced">Saved and synced to your account.</string>
+    <string name="title_artwork_local">Saved on this profile. Sign in for account sync.</string>
+    <string name="title_artwork_sync_pending">Saved on this device. Account sync is pending.</string>
+    <string name="title_artwork_saving">Saving…</string>
+    <string name="title_artwork_save">Save</string>
+    <string name="title_artwork_close">Close</string>
+</resources>

@@ -4,6 +4,10 @@ package com.nuvio.tv.ui.screens.home
 
 import com.nuvio.tv.core.translate.rememberTranslatedCatalogTitle
 import com.nuvio.tv.ui.components.rememberArabicPosterUrl
+import com.nuvio.tv.ui.components.LocalTitleArtwork
+import com.nuvio.tv.core.poster.TitleArtworkSlot
+import com.nuvio.tv.core.poster.TitleArtworkTarget
+import com.nuvio.tv.core.poster.artworkTarget
 import com.nuvio.tv.core.translate.rememberTranslatedDescription
 
 import com.nuvio.tv.ui.theme.NuvioTheme
@@ -1221,7 +1225,14 @@ private fun ModernCarouselCard(
     }
     val posterMeta = item.metaPreview
     val catalogPayload = item.payload as? ModernPayload.Catalog
-    val imageUrl = rememberArabicPosterUrl(
+    val manualTarget = posterMeta?.artworkTarget() ?: catalogPayload?.let { TitleArtworkTarget(it.itemId, it.itemType) }
+    val artworkSnapshot = LocalTitleArtwork.current
+    val manualImage = manualTarget?.let { target ->
+        artworkSnapshot.url(target, if (useLandscapeOverlayTreatment || isBackdropExpanded ||
+            (posterMeta != null && posterMeta.posterShape != com.nuvio.tv.domain.model.PosterShape.POSTER))
+                TitleArtworkSlot.CARD else TitleArtworkSlot.POSTER)
+    }
+    val imageUrl = manualImage ?: rememberArabicPosterUrl(
         contentId = posterMeta?.id ?: catalogPayload?.itemId.orEmpty(),
         contentType = posterMeta?.apiType ?: catalogPayload?.itemType.orEmpty(),
         original = baseImageUrl,
@@ -1270,6 +1281,9 @@ private fun ModernCarouselCard(
                 .memoryCacheKey(cardImageMemoryCacheKey(it, requestWidthPx, requestHeightPx, fallbackUrl, revalidationKey))
                 .size(width = requestWidthPx, height = requestHeightPx)
             if (isCollectionFolder) builder.collectionCover()
+            if (!fallbackUrl.isNullOrBlank() && fallbackUrl != it) {
+                builder.memoryCacheKeyExtras(mapOf(com.nuvio.tv.core.image.CustomPosterFallbackInterceptor.FALLBACK_URL_KEY to fallbackUrl))
+            }
             if (revalidationKey > 0) {
                 builder.placeholderMemoryCacheKey(
                     cardImageMemoryCacheKey(it, requestWidthPx, requestHeightPx, fallbackUrl, revalidationKey - 1)

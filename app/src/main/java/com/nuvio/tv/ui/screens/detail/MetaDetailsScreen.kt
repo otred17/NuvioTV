@@ -1,5 +1,9 @@
 package com.nuvio.tv.ui.screens.detail
 
+import com.nuvio.tv.ui.components.LocalTitleArtwork
+import com.nuvio.tv.core.poster.TitleArtworkSlot
+import com.nuvio.tv.core.poster.TitleArtworkTarget
+
 import com.nuvio.tv.core.tracking.providerId
 import com.nuvio.tv.ui.util.isRtlLayout
 import com.nuvio.tv.ui.components.LocalPlaybackAvailability
@@ -844,6 +848,13 @@ fun MetaDetailsScreen(
             }
             uiState.meta != null -> {
                 val meta = uiState.meta!!
+                val artworkSnapshot = LocalTitleArtwork.current
+                val artworkTarget = TitleArtworkTarget(meta.id, meta.apiType, meta.name, meta.imdbId)
+                val manualPoster = artworkSnapshot.url(artworkTarget, TitleArtworkSlot.POSTER)
+                val manualBackdrop = artworkSnapshot.url(artworkTarget, TitleArtworkSlot.BACKDROP)
+                val displayMeta = remember(meta, manualPoster) {
+                    if (manualPoster == null) meta else meta.copy(poster = manualPoster, rawPosterUrl = meta.rawPosterUrl ?: meta.poster)
+                }
                 val context = LocalContext.current
                 val genresString = remember(meta.genres) {
                     meta.genres.takeIf { it.isNotEmpty() }
@@ -989,19 +1000,19 @@ fun MetaDetailsScreen(
                 }
 
                 if (suppressInitialPlayOnLoadContent) {
-                    PlaybackHandoffBackdrop(backdropUrl = heroBackdropUrl ?: meta.backdropUrl)
+                    PlaybackHandoffBackdrop(backdropUrl = manualBackdrop ?: heroBackdropUrl ?: meta.backdropUrl)
                     return@Box
                 }
                 if (playOnLoad && !playOnLoadReturnContentRevealed) {
-                    PlaybackHandoffBackdrop(backdropUrl = heroBackdropUrl ?: meta.backdropUrl)
+                    PlaybackHandoffBackdrop(backdropUrl = manualBackdrop ?: heroBackdropUrl ?: meta.backdropUrl)
                 }
                 MetaDetailsContent(
                     modifier = Modifier.graphicsLayer {
                         alpha = playOnLoadReturnContentAlpha
                     },
                     drawBackground = playOnLoad && !playOnLoadReturnContentRevealed,
-                    heroBackdropUrl = heroBackdropUrl,
-                    meta = meta,
+                    heroBackdropUrl = manualBackdrop ?: heroBackdropUrl,
+                    meta = displayMeta,
                     entryEpisodeFocus = entryEpisodeFocus,
                     detailReturnEpisodeFocusRequest = DetailReturnEpisodeFocusRequest(
                         season = returnFocusSeason,
@@ -2511,7 +2522,8 @@ private fun MetaDetailsContent(
     }
     val hasHeroBackdrop = !heroBackdropUrl.isNullOrBlank()
     val seedBackdropUrl = heroBackdropUrl?.takeIf { it.isNotBlank() }
-    val backdropDataUrl = meta.backdropUrl ?: meta.poster
+    val manualBackdrop = LocalTitleArtwork.current.url(TitleArtworkTarget(meta.id, meta.apiType, meta.name, meta.imdbId), TitleArtworkSlot.BACKDROP)
+    val backdropDataUrl = manualBackdrop ?: meta.backdropUrl ?: meta.poster
     val shouldReuseSeedBackdrop = seedBackdropUrl != null && seedBackdropUrl == backdropDataUrl
     val shouldShowSeedBackdropUnderlay = seedBackdropUrl != null && !shouldReuseSeedBackdrop
     val heroBackdropRequest = remember(

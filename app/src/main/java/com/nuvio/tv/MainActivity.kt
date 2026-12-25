@@ -336,6 +336,9 @@ open class MainActivity : ComponentActivity() {
     lateinit var profileBackgroundRepository: com.nuvio.tv.data.remote.supabase.ProfileBackgroundRepository
 
     @Inject
+    lateinit var titleArtworkStore: com.nuvio.tv.core.poster.TitleArtworkStore
+
+    @Inject
     lateinit var trailerPlayerPool: com.nuvio.tv.core.player.TrailerPlayerPool
 
     @Inject
@@ -787,7 +790,11 @@ open class MainActivity : ComponentActivity() {
                             if (showLibraryBadge) libraryRepository.membershipLookup else flowOf(noLibraryMembership)
                         }
                 }.collectAsState(initial = com.nuvio.tv.core.tracking.LibraryMembershipLookup { _, _ -> false })
+                val titleArtworkSnapshot by titleArtworkStore.selections.collectAsState(initial = com.nuvio.tv.core.poster.TitleArtworkSnapshot())
+                val titleArtworkDialog = remember { com.nuvio.tv.ui.components.TitleArtworkDialogController() }
                 CompositionLocalProvider(
+                    com.nuvio.tv.ui.components.LocalTitleArtwork provides titleArtworkSnapshot,
+                    com.nuvio.tv.ui.components.LocalTitleArtworkDialog provides titleArtworkDialog,
                     com.nuvio.tv.ui.components.LocalLibraryMembershipLookup provides libraryMembershipLookup,
                     LocalDensity provides clampedFontScaleDensity,
                     LocalBringIntoViewSpec provides bringIntoViewSpec,
@@ -804,6 +811,7 @@ open class MainActivity : ComponentActivity() {
                     LocalStartupLoadingState provides startupLoadingState,
                     LocalStartupSplashEnabled provides startupSplashEnabled
                 ) {
+                com.nuvio.tv.ui.components.TitleArtworkDialogHost(titleArtworkStore, titleArtworkDialog)
                 val transparentPlayerBackdrop = PlayerWindowBackdrop.isTransparentRequested
                 Surface(
                     modifier = Modifier.fillMaxSize(),

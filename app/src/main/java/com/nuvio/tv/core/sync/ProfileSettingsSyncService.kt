@@ -209,6 +209,7 @@ class ProfileSettingsSyncService @Inject constructor(
         PluginDataStore.FEATURE,
         "trailer_settings",
         "tmdb_settings",
+        com.nuvio.tv.core.poster.TITLE_ARTWORK_FEATURE,
         "mdblist_settings",
         "trakt_settings",
         "debrid_settings",

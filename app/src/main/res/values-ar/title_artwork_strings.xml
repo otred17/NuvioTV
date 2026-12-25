@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="title_artwork_change">تغيير البوستر</string>
+    <string name="title_artwork_poster">البوستر العمودي</string>
+    <string name="title_artwork_card">صورة البطاقة</string>
+    <string name="title_artwork_backdrop">الغلاف الخلفي</string>
+    <string name="title_artwork_source">صور TMDB، بما فيها الأعمال التي تُعرف بمعرّف IMDb.</string>
+    <string name="title_artwork_loading">جارٍ تحميل الصور المتاحة…</string>
+    <string name="title_artwork_load_error">تعذر تحميل صور هذا العمل من TMDB.</string>
+    <string name="title_artwork_retry">إعادة المحاولة</string>
+    <string name="title_artwork_empty">لا توجد صور متاحة لهذا النوع.</string>
+    <string name="title_artwork_selected">محدد ✓</string>
+    <string name="title_artwork_no_language">بدون لغة</string>
+    <string name="title_artwork_restore">استعادة الصورة الأصلية لهذا النوع</string>
+    <string name="title_artwork_save_error">تعذر حفظ الاختيار.</string>
+    <string name="title_artwork_synced">تم الحفظ والمزامنة مع حسابك.</string>
+    <string name="title_artwork_local">تم الحفظ في ملفك المحلي. سجل الدخول للمزامنة مع الحساب.</string>
+    <string name="title_artwork_sync_pending">تم الحفظ على الجهاز. المزامنة مع الحساب لم تكتمل.</string>
+    <string name="title_artwork_saving">جارٍ الحفظ…</string>
+    <string name="title_artwork_save">حفظ</string>
+    <string name="title_artwork_close">إغلاق</string>
+</resources>

@@ -51,6 +51,7 @@ import com.nuvio.tv.ui.components.PosterCardStyle
 import androidx.compose.ui.res.stringResource
 import com.nuvio.tv.R
 import com.nuvio.tv.ui.components.posteroptions.PosterListPickerDialog
+import com.nuvio.tv.core.poster.artworkTarget
 import com.nuvio.tv.ui.components.posteroptions.PosterOptionsDialog
 import com.nuvio.tv.core.tracking.supportsMembershipFor
 import com.nuvio.tv.data.local.StartupAuthNotice
@@ -440,6 +441,7 @@ fun HomeScreen(
         val isSeries = isSeriesLikeType(item.apiType)
         PosterOptionsDialog(
             title = item.name,
+            artworkTarget = item.artworkTarget(),
             isInLibrary = uiState.posterLibraryMembership[statusKey] == true,
             isLibraryPending = statusKey in uiState.posterLibraryPending,
             isWatched = movieWatchedStatus[statusKey] == true,

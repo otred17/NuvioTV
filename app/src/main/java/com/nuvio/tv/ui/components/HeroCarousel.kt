@@ -1,5 +1,8 @@
 package com.nuvio.tv.ui.components
 
+import com.nuvio.tv.core.poster.artworkTarget
+import com.nuvio.tv.core.poster.TitleArtworkSlot
+
 import com.nuvio.tv.core.translate.rememberTranslatedDescription
 
 import androidx.compose.ui.semantics.Role
@@ -504,7 +507,7 @@ internal fun HeroCarouselBackdrop(
         val height = if (fullPage) configuration.screenHeightDp.dp else 400.dp
         with(density) { height.roundToPx() }.coerceAtLeast(1)
     }
-    val backdropUrl = item.backdropUrl
+    val backdropUrl = LocalTitleArtwork.current.url(item.artworkTarget(), TitleArtworkSlot.BACKDROP) ?: item.backdropUrl
     val backgroundModel = remember(context, backdropUrl, requestWidthPx, requestHeightPx, fullPage) {
         ImageRequest.Builder(context)
             .data(backdropUrl)

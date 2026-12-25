@@ -1,5 +1,8 @@
 package com.nuvio.tv.ui.components.posteroptions
 
+import com.nuvio.tv.core.poster.TitleArtworkTarget
+import com.nuvio.tv.core.poster.artworkTarget
+import com.nuvio.tv.ui.components.TitleArtworkMenuAction
 import com.nuvio.tv.core.tracking.providerId
 import com.nuvio.tv.ui.theme.NuvioTheme
 
@@ -35,7 +38,8 @@ fun PosterOptionsDialog(
     onDetails: () -> Unit,
     onToggleLibrary: () -> Unit,
     onManageLists: () -> Unit,
-    onToggleWatched: () -> Unit
+    onToggleWatched: () -> Unit,
+    artworkTarget: TitleArtworkTarget? = null
 ) {
     val primaryFocusRequester = remember { FocusRequester() }
 
@@ -60,6 +64,8 @@ fun PosterOptionsDialog(
         ) {
             Text(stringResource(R.string.cw_action_go_to_details))
         }
+
+        artworkTarget?.let { TitleArtworkMenuAction(it, onDismiss) }
 
         Button(
             onClick = onToggleLibrary,
@@ -121,6 +127,7 @@ fun PosterOptionsHost(
         val isSeries = isSeriesLikeType(target.apiType)
         PosterOptionsDialog(
             title = target.name,
+            artworkTarget = target.artworkTarget(),
             isInLibrary = state.isInLibrary,
             isLibraryPending = state.isLibraryPending,
             isWatched = state.isWatched,

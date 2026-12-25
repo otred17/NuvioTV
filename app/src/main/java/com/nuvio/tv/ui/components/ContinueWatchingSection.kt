@@ -1,5 +1,8 @@
 package com.nuvio.tv.ui.components
 
+import com.nuvio.tv.core.poster.artworkTarget
+import com.nuvio.tv.core.poster.TitleArtworkSlot
+
 import com.nuvio.tv.core.translate.rememberTranslatedDescription
 
 import com.nuvio.tv.ui.screens.home.continueWatchingItemKey
@@ -564,7 +567,9 @@ fun ContinueWatchingCard(
     val originalImageModel = remember(item, effectiveEpisodeThumbnails, usePosterArtwork) {
         continueWatchingImageModel(item, effectiveEpisodeThumbnails, usePosterArtwork)
     }
-    val imageModel = rememberArabicPosterUrl(
+    val explicitArt = LocalTitleArtwork.current.url(item.artworkTarget(),
+        if (usePosterArtwork) TitleArtworkSlot.POSTER else TitleArtworkSlot.CARD)
+    val imageModel = explicitArt ?: rememberArabicPosterUrl(
         contentId = progress?.contentId ?: nextUp?.contentId.orEmpty(),
         contentType = progress?.contentType ?: nextUp?.contentType.orEmpty(),
         original = originalImageModel,
@@ -1211,6 +1216,8 @@ fun ContinueWatchingOptionsDialog(
         ) {
             Text(stringResource(R.string.cw_action_go_to_details))
         }
+
+        TitleArtworkMenuAction(item.artworkTarget(), onDismiss)
 
         if (showPlayManually && isPlayEnabled) {
             Button(
