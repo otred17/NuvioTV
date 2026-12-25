@@ -12,6 +12,9 @@ import com.nuvio.tv.data.remote.api.TmdbImage
 import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.ui.screens.home.ContinueWatchingItem
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
@@ -95,12 +98,19 @@ data class TitleArtworkCatalog(
 
 enum class TitleArtworkSaveStatus { SYNCED, LOCAL_ONLY, SYNC_PENDING }
 
-internal fun artworkChoices(images: List<TmdbImage>?): List<TitleArtworkChoice> =
+internal fun artworkChoices(images: List<TmdbImage>?, originalLanguage: String? = null): List<TitleArtworkChoice> =
     images.orEmpty().mapNotNull { image ->
-        validArtworkPath(image.filePath)?.let { TitleArtworkChoice(it, image.iso6391) }
-    }.distinctBy { it.path }.sortedBy {
-        when (it.language) { "ar" -> 0; null -> 1; "en" -> 2; else -> 3 }
-    }
+        validArtworkPath(image.filePath)?.let { TitleArtworkChoice(it, image.iso6391?.trim()?.lowercase(java.util.Locale.ROOT)?.takeIf(String::isNotBlank)) }
+    }.sortedBy { choice ->
+        val original = originalLanguage?.trim()?.lowercase(java.util.Locale.ROOT)
+        when {
+            choice.language == "ar" -> 0
+            choice.language == "en" -> 1
+            choice.language != null && choice.language == original -> 2
+            choice.language == null -> 3 // Textless artwork is language independent.
+            else -> 4
+        }
+    }.distinctBy { it.path }
 
 @Singleton
 class TitleArtworkStore @Inject constructor(
@@ -127,19 +137,35 @@ class TitleArtworkStore @Inject constructor(
         }
     }
 
-    suspend fun load(target: TitleArtworkTarget): TitleArtworkCatalog {
+    suspend fun load(target: TitleArtworkTarget): TitleArtworkCatalog = coroutineScope {
         val key = tmdbService.apiKey()
         check(key.isNotBlank()) { "TMDB key missing" }
         val lookupId = target.tmdbLookupId() ?: error("TMDB identity unavailable")
         val tmdbId = tmdbService.ensureTmdbId(lookupId, target.kind, target.imdbId)
             ?.toIntOrNull()?.takeIf { it > 0 } ?: error("TMDB identity unavailable")
+        // The image endpoint categorizes translations but doesn't include the
+        // work's original language. Resolve it in parallel, with a short fallback
+        // deadline; a metadata outage must not block the actual artwork gallery.
+        val originalLanguage = async {
+            try {
+                withTimeoutOrNull(2_500) {
+                    val details = if (target.kind == "movie") tmdbApi.getMovieDetails(tmdbId, key, null)
+                        else tmdbApi.getTvDetails(tmdbId, key, null)
+                    details.body()?.takeIf { details.isSuccessful && it.id == tmdbId }?.originalLanguage
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) { null }
+        }
+        val imdb = async { tmdbService.tmdbToImdb(tmdbId, target.kind) }
         val response = if (target.kind == "movie") tmdbApi.getMovieImages(tmdbId, key, null)
             else tmdbApi.getTvImages(tmdbId, key, null)
         check(response.isSuccessful) { "TMDB images request failed" }
         val images = response.body() ?: error("TMDB images unavailable")
         // Store both identities so selecting on a TMDB row updates IMDb-based Continue Watching too.
-        val imdb = tmdbService.tmdbToImdb(tmdbId, target.kind)
-        return TitleArtworkCatalog(target.aliases(tmdbId, imdb), artworkChoices(images.posters), artworkChoices(images.backdrops))
+        val original = originalLanguage.await()
+        TitleArtworkCatalog(target.aliases(tmdbId, imdb.await()), artworkChoices(images.posters, original),
+            artworkChoices(images.backdrops, original))
     }
 
     suspend fun save(
