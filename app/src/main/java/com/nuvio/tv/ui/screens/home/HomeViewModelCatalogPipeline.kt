@@ -160,7 +160,8 @@ internal fun HomeViewModel.observeInstalledAddonsPipeline() {
             serverCatalog.addons,
             malCatalogService?.settings ?: flowOf(com.nuvio.tv.core.mal.MalSettings())
         ) { installed, installedLoaded, servers, malSettings ->
-            (installed.enabledAddons() + servers + listOfNotNull(malCatalogService?.addonFor(malSettings))) to installedLoaded
+            (listOfNotNull(malCatalogService?.discoveryAddon()) + installed.enabledAddons() + servers +
+                listOfNotNull(malCatalogService?.addonFor(malSettings))) to installedLoaded
         }
             .distinctUntilChanged()
             .collectLatest { (addons, installedLoaded) ->
@@ -312,7 +313,7 @@ internal suspend fun HomeViewModel.loadAllCatalogsPipeline(
             val custom = titlesSnapshot[key]
             val baseName = if (!custom.isNullOrBlank()) custom else catalog.name
             val catalogName = baseName.replaceFirstChar { it.uppercase() }
-            if (!showTypeSuffix) return catalogName
+            if (!showTypeSuffix || com.nuvio.tv.core.mal.isCuratedHomeCatalog(addon.id)) return catalogName
             val typeLabel = when (catalog.apiType.lowercase()) {
                 "movie" -> strTypeMovie.ifBlank { catalog.apiType.replaceFirstChar { it.uppercase() } }
                 "series" -> strTypeSeries.ifBlank { catalog.apiType.replaceFirstChar { it.uppercase() } }

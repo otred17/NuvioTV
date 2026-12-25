@@ -302,10 +302,7 @@ internal fun HomeViewModel.rebuildCatalogOrder(addons: List<Addon>) {
             .distinct()
             .toList()
 
-        val savedSet = savedValid.toSet()
-        val unsavedCatalogs = defaultOrder.filterNot { it in savedSet }
-        val unsavedCollections = collectionKeys.filterNot { it in savedSet }
-        val mergedOrder = savedValid + unsavedCatalogs + unsavedCollections
+        val mergedOrder = com.nuvio.tv.core.mal.prioritizeNewDiscoveryRows(defaultOrder + collectionKeys, savedValid)
 
         synchronized(catalogStateLock) {
             catalogOrder.clear()

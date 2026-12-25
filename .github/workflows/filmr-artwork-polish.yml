@@ -137,7 +137,7 @@ jobs:
       - name: Build and run CloudStream and existing regression tests
         env:
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
-        run: ./gradlew :app:testFullDebugUnitTest --tests 'com.nuvio.tv.core.plugin.cloudstream.CloudStreamPartialPolicyTest' --tests 'com.nuvio.tv.core.plugin.cloudstream.CloudStreamCatalogMatcherTest' --tests 'com.nuvio.tv.core.plugin.PluginManagerRefreshTest' --tests 'com.nuvio.tv.data.local.CloudStreamAutomaticRestoreTest' --tests 'com.nuvio.tv.data.repository.StreamSearchSessionCacheTest' --tests 'com.nuvio.tv.ui.screens.detail.MetaDetailsViewModelProfileTest' --tests 'com.nuvio.tv.core.poster.TitleArtworkStoreTest' --tests 'com.nuvio.tv.core.poster.TitlePlaybackArtworkTest' --tests 'com.nuvio.tv.core.poster.ArtworkGalleryFilterTest' --tests 'com.nuvio.tv.core.mal.MalCatalogPolicyTest' --tests 'com.nuvio.tv.core.tmdb.ArabicPosterSelectionTest' --tests 'com.nuvio.tv.core.tmdb.MetaPreviewEnricherTest' --tests 'com.nuvio.tv.core.tmdb.TmdbMetadataServiceTest' --tests 'com.nuvio.tv.core.streams.MediaQualityParserTest' --tests 'com.nuvio.tv.core.streams.StreamQualityOrderingTest' :app:assembleFullDebug :app:assembleFullDebugAndroidTest -PfilmrEmulatorAbi=true -Pdebuggable=true --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=768m" -Dkotlin.compiler.execution.strategy=in-process --build-cache --stacktrace
+        run: ./gradlew :app:testFullDebugUnitTest --tests 'com.nuvio.tv.core.plugin.cloudstream.CloudStreamPartialPolicyTest' --tests 'com.nuvio.tv.core.plugin.cloudstream.CloudStreamCatalogMatcherTest' --tests 'com.nuvio.tv.core.plugin.PluginManagerRefreshTest' --tests 'com.nuvio.tv.data.local.CloudStreamAutomaticRestoreTest' --tests 'com.nuvio.tv.data.repository.StreamSearchSessionCacheTest' --tests 'com.nuvio.tv.ui.screens.detail.MetaDetailsViewModelProfileTest' --tests 'com.nuvio.tv.core.poster.TitleArtworkStoreTest' --tests 'com.nuvio.tv.core.poster.TitlePlaybackArtworkTest' --tests 'com.nuvio.tv.core.poster.ArtworkGalleryFilterTest' --tests 'com.nuvio.tv.core.mal.MalCatalogPolicyTest' --tests 'com.nuvio.tv.core.tmdb.ArabicPosterSelectionTest' --tests 'com.nuvio.tv.core.tmdb.MetaPreviewEnricherTest' --tests 'com.nuvio.tv.core.tmdb.TmdbMetadataServiceTest' --tests 'com.nuvio.tv.core.streams.MediaQualityParserTest' --tests 'com.nuvio.tv.core.streams.StreamQualityOrderingTest' --tests 'com.nuvio.tv.core.translate.CatalogTitleTranslationTest' --tests 'com.nuvio.tv.core.mal.TmdbDiscoveryCatalogTest' --tests 'com.nuvio.tv.ui.screens.addon.CatalogOrderViewModelTest' --tests 'com.nuvio.tv.ui.screens.home.HomeCatalogVisibilityTest' :app:assembleFullDebug :app:assembleFullDebugAndroidTest -PfilmrEmulatorAbi=true -Pdebuggable=true --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=768m" -Dkotlin.compiler.execution.strategy=in-process --build-cache --stacktrace
 
       - name: Verify remote control artwork menu on emulator
         timeout-minutes: 20
@@ -173,6 +173,7 @@ jobs:
           set -euo pipefail
           APK=$(find app/build/outputs/apk/full/debug -name '*armeabi-v7a*.apk' -print -quit)
           test -s "$APK"
+          python3 scripts/report_apk_size.py "$APK" | tee -a "$GITHUB_STEP_SUMMARY"
           SDK_TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
           "$SDK_TOOLS/apksigner" verify --verbose --print-certs "$APK"
           "$SDK_TOOLS/aapt" dump badging "$APK" | grep -E "^package:|^native-code:"
@@ -188,5 +189,5 @@ jobs:
           cd "$RUNNER_TEMP/filmr-delivery"
           sha256sum Filmr-CloudStream-Artwork-ARMv7.apk > Filmr-CloudStream-Artwork-ARMv7.apk.sha256
           TAG="filmr-artwork-polish-${GITHUB_RUN_ID}"
-          gh release create "$TAG" Filmr-CloudStream-Artwork-ARMv7.apk Filmr-CloudStream-Artwork-ARMv7.apk.sha256 --draft --target "$GITHUB_SHA" --title "Filmr CloudStream and Artwork $GITHUB_RUN_ID" --notes "Source $GITHUB_SHA. Automatic CloudStream and artwork regression tests. Real provider timings, live Arabic artwork matches and account sync on the user's device not measured."
+          gh release create "$TAG" Filmr-CloudStream-Artwork-ARMv7.apk Filmr-CloudStream-Artwork-ARMv7.apk.sha256 --draft --target "$GITHUB_SHA" --title "Filmr CloudStream and Artwork $GITHUB_RUN_ID" --notes "Source $GITHUB_SHA. Automatic CloudStream, artwork and ranked discovery regression tests. APK size audit included. Real provider timings, live Arabic artwork matches and account sync on the user's device not measured."
           gh release view "$TAG" --json url,isDraft,assets

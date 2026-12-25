@@ -39,7 +39,8 @@ class CatalogOrderViewModel @Inject constructor(
     private val collectionsDataStore: CollectionsDataStore,
     private val layoutPreferenceDataStore: LayoutPreferenceDataStore,
     private val homeCatalogSettingsSyncService: HomeCatalogSettingsSyncService,
-    private val serverCatalog: ServerCatalog
+    private val serverCatalog: ServerCatalog,
+    private val malCatalogService: com.nuvio.tv.core.mal.MalCatalogService? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(CatalogOrderUiState())
@@ -362,8 +363,10 @@ class CatalogOrderViewModel @Inject constructor(
                 combine(
                     addonRepository.getInstalledAddons(),
                     serverCatalog.addons,
-                ) { installed, servers ->
-                    installed.enabledAddons() + servers
+                    malCatalogService?.settings ?: kotlinx.coroutines.flow.flowOf(com.nuvio.tv.core.mal.MalSettings())
+                ) { installed, servers, malSettings ->
+                    listOfNotNull(malCatalogService?.discoveryAddon()) + installed.enabledAddons() + servers +
+                        listOfNotNull(malCatalogService?.addonFor(malSettings))
                 },
                 collectionsDataStore.collections,
                 layoutPreferenceDataStore.homeCatalogOrderKeys,
@@ -488,9 +491,9 @@ class CatalogOrderViewModel @Inject constructor(
                 .distinct()
                 .toList()
 
-            val savedKeySet = savedValidUnpinned.toSet()
-            val missing = unpinnedDefaultOrderKeys.filterNot { it in savedKeySet }
-            unpinnedEffectiveOrder = savedValidUnpinned + missing
+            unpinnedEffectiveOrder = com.nuvio.tv.core.mal.prioritizeNewDiscoveryRows(
+                unpinnedDefaultOrderKeys, savedValidUnpinned
+            )
         }
         val effectiveOrder = pinnedKeys + unpinnedEffectiveOrder
         val firstUnpinnedIndex = pinnedKeySet.size

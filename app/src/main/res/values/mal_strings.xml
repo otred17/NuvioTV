@@ -12,8 +12,11 @@
     <string name="mal_invalid_client">Could not validate the Client ID. Check the ID and your internet connection.</string>
     <string name="mal_missing_client">Enable MyAnimeList and configure your Client ID first.</string>
     <string name="mal_unavailable">MyAnimeList is unavailable. Try again later.</string>
-    <string name="mal_top_series">Top anime series</string>
+    <string name="mal_top_series">Top-rated anime</string>
     <string name="mal_airing">Currently airing anime</string>
+    <string name="mal_seasonal">Trending anime this season</string>
+    <string name="mal_popular">Most popular anime</string>
+    <string name="mal_favorite">Fan-favorite anime</string>
     <string name="mal_movies">Top anime movies</string>
     <string name="mal_home_row">Show this MyAnimeList row on Home</string>
     <string name="mal_search_series">MyAnimeList anime series</string>
@@ -28,4 +31,11 @@
     <string name="mal_fallback_movies">Anime movies · TMDB (temporary)</string>
     <string name="mal_fallback_row">Show an interim TMDB anime row until MyAnimeList is configured</string>
     <string name="mal_anime_genre">Anime</string>
+    <string name="discovery_trending_movies">Trending movies · Top 10</string>
+    <string name="discovery_trending_series">Trending series · Top 10</string>
+    <string name="discovery_now_playing">Movies now playing</string>
+    <string name="discovery_on_air">Series on the air</string>
+    <string name="discovery_top_movies">Top-rated movies</string>
+    <string name="discovery_top_series">Top-rated series</string>
+    <string name="discovery_unavailable">TMDB catalog unavailable. Try again later.</string>
 </resources>

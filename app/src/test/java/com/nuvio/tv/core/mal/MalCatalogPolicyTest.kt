@@ -71,9 +71,13 @@ class MalCatalogPolicyTest {
         val configured = addon(MalSettings(enabled = true, clientId = "user-supplied-id", airing = false))!!
         assertTrue(isMalCatalog(configured.id, configured.baseUrl))
         assertFalse(isMalCatalog("untrusted", configured.baseUrl))
-        assertEquals(setOf(MAL_TOP_SERIES, MAL_MOVIES), configured.catalogs.filter { it.showInHome }.map { it.id }.toSet())
+        assertEquals(setOf(MAL_TOP_SERIES, MAL_MOVIES, MAL_POPULAR, MAL_FAVORITE), configured.catalogs.filter { it.showInHome }.map { it.id }.toSet())
         assertEquals(setOf(MAL_SEARCH_SERIES, MAL_SEARCH_MOVIES),
             configured.catalogs.filter { it.isSearchOnlyCatalog() }.map { it.id }.toSet())
+        assertEquals(
+            listOf(MAL_SEASONAL, MAL_AIRING, MAL_TOP_SERIES, MAL_MOVIES, MAL_POPULAR, MAL_FAVORITE),
+            addon(MalSettings(enabled = true, clientId = "configured"))!!.catalogs.filter { it.showInHome }.map { it.id }
+        )
         assertTrue(configured.resources.isEmpty()) // never registered as scraper/metadata provider
     }
 }

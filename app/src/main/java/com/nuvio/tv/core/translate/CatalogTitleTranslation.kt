@@ -20,6 +20,13 @@ private val catalogueHeadings = mapOf(
     "latest" to "الأحدث",
     "recommended" to "مقترحات",
     "recommendations" to "مقترحات",
+    "netflix movies" to "أفلام نتفلكس",
+    "netflix series" to "مسلسلات نتفلكس",
+    "netflix tv shows" to "مسلسلات نتفلكس",
+    "movies now playing" to "الأفلام التي تُعرض الآن",
+    "series on the air" to "المسلسلات التي تُعرض الآن",
+    "top rated movies" to "أعلى الأفلام تقييماً",
+    "top rated series" to "أعلى المسلسلات تقييماً",
     "popular movies" to "الأفلام الأكثر شعبية",
     "popular series" to "المسلسلات الأكثر شعبية",
     "popular tv shows" to "المسلسلات الأكثر شعبية",
@@ -70,6 +77,27 @@ internal fun localizeCatalogueTitle(title: String): String {
     val parts = splitCatalogueTitle(title)
     // Unknown catalogue names may be proper names or user-defined labels.
     // Preserve them rather than asking a machine translator to guess.
+    val noun = when (parts.type) {
+        "فيلم", "أفلام" -> "الأفلام"
+        "مسلسل", "مسلسلات" -> "المسلسلات"
+        else -> null
+    }
+    if (noun != null) {
+        val plural = noun.removePrefix("ال")
+        when (parts.heading.trim().lowercase(Locale.ROOT)) {
+            "trending", "الأكثر رواجًا", "الأكثر رواجاً" -> return "$noun الرائجة الآن"
+            "popular", "most popular", "الأكثر شعبية" -> return "$noun الأكثر شعبية"
+            "all time popular", "الأكثر شعبية على الإطلاق" -> return "$noun الأكثر شعبية على الإطلاق"
+            "top rated", "top-rated", "الأعلى تقييمًا", "الأعلى تقييماً" -> return "أعلى $noun تقييماً"
+            "now playing", "on the air", "يعرض الآن" -> return "$noun التي تُعرض الآن"
+            "featured", "مختارات" -> return "$plural مختارة"
+            "new releases", "new", "إصدارات جديدة" -> return "$plural جديدة"
+            "recently added", "المضافة مؤخرًا" -> return "$noun المضافة مؤخرًا"
+            "latest", "الأحدث" -> return "أحدث $noun"
+            "upcoming", "قريبًا" -> return "$noun القادمة قريبًا"
+            "netflix", "نتفلكس", "نتفليكس" -> return "$plural نتفلكس"
+        }
+    }
     return parts.withHeading(knownCatalogueHeading(parts.heading) ?: parts.heading)
 }
 

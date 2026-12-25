@@ -86,6 +86,9 @@ internal const val MAL_PAGE_SIZE = 12
 internal const val MAL_TOP_SERIES = "mal_top_series"
 internal const val MAL_AIRING = "mal_airing"
 internal const val MAL_MOVIES = "mal_movies"
+internal const val MAL_SEASONAL = "mal_seasonal"
+internal const val MAL_POPULAR = "mal_popular"
+internal const val MAL_FAVORITE = "mal_favorite"
 internal const val MAL_SEARCH_SERIES = "mal_search_series"
 internal const val MAL_SEARCH_MOVIES = "mal_search_movies"
 
@@ -96,7 +99,8 @@ internal fun isAnimeFallbackCatalog(addonId: String, baseUrl: String): Boolean =
     addonId == MAL_FALLBACK_ID && baseUrl == MAL_FALLBACK_BASE
 
 internal fun isVirtualAnimeCatalogBase(baseUrl: String): Boolean =
-    baseUrl.trimEnd('/') == MAL_ADDON_BASE || baseUrl.trimEnd('/') == MAL_FALLBACK_BASE
+    baseUrl.trimEnd('/') == MAL_ADDON_BASE || baseUrl.trimEnd('/') == MAL_FALLBACK_BASE ||
+        baseUrl.trimEnd('/') == TMDB_DISCOVERY_BASE
 
 /** Virtual catalogs are local only; they do not register an installed scraper or meta provider. */
 internal fun malCatalogAddon(
@@ -105,7 +109,10 @@ internal fun malCatalogAddon(
     airingName: String,
     moviesName: String,
     searchSeriesName: String,
-    searchMoviesName: String
+    searchMoviesName: String,
+    seasonalName: String = "Trending anime this season",
+    popularName: String = "Most popular anime",
+    favoriteName: String = "Fan-favorite anime"
 ): Addon? {
     if (!settings.configured) return null
     fun descriptor(id: String, name: String, movie: Boolean = false, search: Boolean = false): CatalogDescriptor =
@@ -118,9 +125,16 @@ internal fun malCatalogAddon(
             hasExplicitShowInHome = true
         )
     val catalogs = buildList {
+        if (settings.airing) {
+            add(descriptor(MAL_SEASONAL, seasonalName))
+            add(descriptor(MAL_AIRING, airingName))
+        }
         if (settings.topSeries) add(descriptor(MAL_TOP_SERIES, topName))
-        if (settings.airing) add(descriptor(MAL_AIRING, airingName))
         if (settings.movies) add(descriptor(MAL_MOVIES, moviesName, movie = true))
+        if (settings.topSeries) {
+            add(descriptor(MAL_POPULAR, popularName))
+            add(descriptor(MAL_FAVORITE, favoriteName))
+        }
         add(descriptor(MAL_SEARCH_SERIES, searchSeriesName, search = true))
         add(descriptor(MAL_SEARCH_MOVIES, searchMoviesName, movie = true, search = true))
     }
