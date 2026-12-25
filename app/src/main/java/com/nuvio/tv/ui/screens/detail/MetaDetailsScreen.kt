@@ -857,7 +857,7 @@ fun MetaDetailsScreen(
                     meta.copy(
                         poster = manualPoster ?: meta.poster,
                         rawPosterUrl = if (manualPoster == null) meta.rawPosterUrl else meta.rawPosterUrl ?: meta.poster,
-                        backdropUrl = manualBackdrop ?: meta.backdropUrl
+                        background = manualBackdrop ?: meta.background
                     )
                 }
                 val context = LocalContext.current
