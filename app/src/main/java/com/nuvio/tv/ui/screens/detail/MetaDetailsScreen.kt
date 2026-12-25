@@ -3,6 +3,7 @@ package com.nuvio.tv.ui.screens.detail
 import com.nuvio.tv.ui.components.LocalTitleArtwork
 import com.nuvio.tv.core.poster.TitleArtworkSlot
 import com.nuvio.tv.core.poster.TitleArtworkTarget
+import com.nuvio.tv.core.poster.resolveTitlePlaybackArtwork
 
 import com.nuvio.tv.core.tracking.providerId
 import com.nuvio.tv.ui.util.isRtlLayout
@@ -83,8 +84,6 @@ import androidx.compose.foundation.focusable
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
@@ -97,7 +96,6 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.runtime.State
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
@@ -192,7 +190,6 @@ private class DetailTapScroll {
 
 private const val RAPID_DOWN_TAP_MS = 280L
 private const val LOADING_SKELETON_DELAY_MS = 300L
-private const val LEFT_GRADIENT_FADE_FRACTION = 0.78f
 
 private enum class PeopleSectionTab {
     CAST,
@@ -852,8 +849,16 @@ fun MetaDetailsScreen(
                 val artworkTarget = TitleArtworkTarget(meta.id, meta.apiType, meta.name, meta.imdbId)
                 val manualPoster = artworkSnapshot.url(artworkTarget, TitleArtworkSlot.POSTER)
                 val manualBackdrop = artworkSnapshot.url(artworkTarget, TitleArtworkSlot.BACKDROP)
-                val displayMeta = remember(meta, manualPoster) {
-                    if (manualPoster == null) meta else meta.copy(poster = manualPoster, rawPosterUrl = meta.rawPosterUrl ?: meta.poster)
+                val titleArtwork = artworkSnapshot.resolveTitlePlaybackArtwork(
+                    listOf(artworkTarget), meta.poster,
+                    meta.backdropUrl ?: heroBackdropUrl?.takeIf { manualPoster == null && meta.poster.isNullOrBlank() }
+                )
+                val displayMeta = remember(meta, manualPoster, manualBackdrop) {
+                    meta.copy(
+                        poster = manualPoster ?: meta.poster,
+                        rawPosterUrl = if (manualPoster == null) meta.rawPosterUrl else meta.rawPosterUrl ?: meta.poster,
+                        backdropUrl = manualBackdrop ?: meta.backdropUrl
+                    )
                 }
                 val context = LocalContext.current
                 val genresString = remember(meta.genres) {
@@ -873,8 +878,8 @@ fun MetaDetailsScreen(
                         meta.apiType,
                         meta.id,
                         meta.name,
-                        video.thumbnail ?: meta.poster,
-                        meta.backdropUrl,
+                        manualPoster ?: video.thumbnail ?: meta.poster,
+                        titleArtwork.backdrop,
                         meta.logo,
                         video.season,
                         video.episode,
@@ -895,8 +900,8 @@ fun MetaDetailsScreen(
                         meta.apiType,
                         meta.id,
                         meta.name,
-                        video.thumbnail ?: meta.poster,
-                        meta.backdropUrl,
+                        manualPoster ?: video.thumbnail ?: meta.poster,
+                        titleArtwork.backdrop,
                         meta.logo,
                         video.season,
                         video.episode,
@@ -917,8 +922,8 @@ fun MetaDetailsScreen(
                         meta.apiType,
                         meta.id,
                         meta.name,
-                        meta.poster,
-                        meta.backdropUrl,
+                        titleArtwork.poster,
+                        titleArtwork.backdrop,
                         meta.logo,
                         null,
                         null,
@@ -939,8 +944,8 @@ fun MetaDetailsScreen(
                         meta.apiType,
                         meta.id,
                         meta.name,
-                        meta.poster,
-                        meta.backdropUrl,
+                        titleArtwork.poster,
+                        titleArtwork.backdrop,
                         meta.logo,
                         null,
                         null,
@@ -1000,11 +1005,11 @@ fun MetaDetailsScreen(
                 }
 
                 if (suppressInitialPlayOnLoadContent) {
-                    PlaybackHandoffBackdrop(backdropUrl = manualBackdrop ?: heroBackdropUrl ?: meta.backdropUrl)
+                    PlaybackHandoffBackdrop(backdropUrl = titleArtwork.backdrop ?: heroBackdropUrl)
                     return@Box
                 }
                 if (playOnLoad && !playOnLoadReturnContentRevealed) {
-                    PlaybackHandoffBackdrop(backdropUrl = manualBackdrop ?: heroBackdropUrl ?: meta.backdropUrl)
+                    PlaybackHandoffBackdrop(backdropUrl = titleArtwork.backdrop ?: heroBackdropUrl)
                 }
                 MetaDetailsContent(
                     modifier = Modifier.graphicsLayer {
@@ -1083,8 +1088,8 @@ fun MetaDetailsScreen(
                             meta.apiType,
                             meta.id,
                             meta.name,
-                            video.thumbnail ?: meta.poster,
-                            meta.backdropUrl,
+                            manualPoster ?: video.thumbnail ?: meta.poster,
+                            titleArtwork.backdrop,
                             meta.logo,
                             video.season,
                             video.episode,
@@ -1105,8 +1110,8 @@ fun MetaDetailsScreen(
                             meta.apiType,
                             meta.id,
                             meta.name,
-                            meta.poster,
-                            meta.backdropUrl,
+                            titleArtwork.poster,
+                            titleArtwork.backdrop,
                             meta.logo,
                             null,
                             null,
@@ -2523,7 +2528,7 @@ private fun MetaDetailsContent(
     val hasHeroBackdrop = !heroBackdropUrl.isNullOrBlank()
     val seedBackdropUrl = heroBackdropUrl?.takeIf { it.isNotBlank() }
     val manualBackdrop = LocalTitleArtwork.current.url(TitleArtworkTarget(meta.id, meta.apiType, meta.name, meta.imdbId), TitleArtworkSlot.BACKDROP)
-    val backdropDataUrl = manualBackdrop ?: meta.backdropUrl ?: meta.poster
+    val backdropDataUrl = manualBackdrop ?: meta.backdropUrl ?: meta.poster ?: heroBackdropUrl
     val shouldReuseSeedBackdrop = seedBackdropUrl != null && seedBackdropUrl == backdropDataUrl
     val shouldShowSeedBackdropUnderlay = seedBackdropUrl != null && !shouldReuseSeedBackdrop
     val heroBackdropRequest = remember(
@@ -2560,86 +2565,7 @@ private fun MetaDetailsContent(
         }
     }
 
-    val leftGradientBitmap = remember(backgroundColor, backdropWidthPx, backdropHeightPx, isRtl) {
-        val w = backdropWidthPx.coerceAtLeast(1)
-        val h = backdropHeightPx.coerceAtLeast(1)
-        val transparent = backgroundColor.copy(alpha = 0f).toArgb()
-        val bmp = android.graphics.Bitmap.createBitmap(w, 2, android.graphics.Bitmap.Config.ARGB_8888)
-        val canvas = android.graphics.Canvas(bmp)
-        val fadeWidth = w * LEFT_GRADIENT_FADE_FRACTION
-        val shader = if (isRtl) {
-            android.graphics.LinearGradient(
-                w.toFloat(), 0f, w - fadeWidth, 0f,
-                intArrayOf(
-                    backgroundColor.copy(alpha = 1f).toArgb(),
-                    backgroundColor.copy(alpha = 0.95f).toArgb(),
-                    backgroundColor.copy(alpha = 0.84f).toArgb(),
-                    backgroundColor.copy(alpha = 0.70f).toArgb(),
-                    backgroundColor.copy(alpha = 0.52f).toArgb(),
-                    backgroundColor.copy(alpha = 0.34f).toArgb(),
-                    backgroundColor.copy(alpha = 0.18f).toArgb(),
-                    backgroundColor.copy(alpha = 0.07f).toArgb(),
-                    transparent
-                ),
-                floatArrayOf(0f, 0.10f, 0.22f, 0.36f, 0.52f, 0.66f, 0.78f, 0.90f, 1f),
-                android.graphics.Shader.TileMode.CLAMP
-            )
-        } else {
-            android.graphics.LinearGradient(
-                0f, 0f, fadeWidth, 0f,
-                intArrayOf(
-                    backgroundColor.copy(alpha = 1f).toArgb(),
-                    backgroundColor.copy(alpha = 0.95f).toArgb(),
-                    backgroundColor.copy(alpha = 0.84f).toArgb(),
-                    backgroundColor.copy(alpha = 0.70f).toArgb(),
-                    backgroundColor.copy(alpha = 0.52f).toArgb(),
-                    backgroundColor.copy(alpha = 0.34f).toArgb(),
-                    backgroundColor.copy(alpha = 0.18f).toArgb(),
-                    backgroundColor.copy(alpha = 0.07f).toArgb(),
-                    transparent
-                ),
-                floatArrayOf(0f, 0.10f, 0.22f, 0.36f, 0.52f, 0.66f, 0.78f, 0.90f, 1f),
-                android.graphics.Shader.TileMode.CLAMP
-            )
-        }
-        canvas.drawRect(0f, 0f, w.toFloat(), 2f, android.graphics.Paint().apply {
-            this.shader = shader
-        })
-        bmp.asImageBitmap()
-    }
-    val bottomGradientBitmap = remember(backgroundColor, backdropWidthPx, backdropHeightPx) {
-        val w = backdropWidthPx.coerceAtLeast(1)
-        val h = backdropHeightPx.coerceAtLeast(1)
-        val transparent = backgroundColor.copy(alpha = 0f).toArgb()
-        val bmp = android.graphics.Bitmap.createBitmap(2, h, android.graphics.Bitmap.Config.ARGB_8888)
-        val canvas = android.graphics.Canvas(bmp)
-        val startY = h * 0.38f
-        val shader = android.graphics.LinearGradient(
-            0f, startY, 0f, h.toFloat(),
-            intArrayOf(
-                transparent,
-                backgroundColor.copy(alpha = 0.05f).toArgb(),
-                backgroundColor.copy(alpha = 0.18f).toArgb(),
-                backgroundColor.copy(alpha = 0.38f).toArgb(),
-                backgroundColor.copy(alpha = 0.60f).toArgb(),
-                backgroundColor.copy(alpha = 0.78f).toArgb(),
-                backgroundColor.copy(alpha = 0.91f).toArgb(),
-                backgroundColor.copy(alpha = 0.97f).toArgb(),
-                backgroundColor.copy(alpha = 1f).toArgb()
-            ),
-            floatArrayOf(0f, 0.10f, 0.22f, 0.36f, 0.52f, 0.66f, 0.78f, 0.90f, 1f),
-            android.graphics.Shader.TileMode.CLAMP
-        )
-        canvas.drawRect(0f, 0f, 2f, h.toFloat(), android.graphics.Paint().apply {
-            this.shader = shader
-        })
-        bmp.asImageBitmap()
-    }
-
-    // Animated gradient alpha (moved outside subcomposition scope)
-
-    // Always-composed bottom gradient alpha (avoids add/remove during scroll)
-
+    // The user requested an unobscured hero image: do not allocate or draw the side scrim.
     val contentBackgroundTrailerController = LocalBackgroundTrailerController.current
     Box(
         modifier = modifier
@@ -2669,8 +2595,6 @@ private fun MetaDetailsContent(
             onTrailerProgressChanged = onTrailerProgressChanged,
             onTrailerEnded = onTrailerEnded,
             isScrolledPastHero = isScrolledPastHero,
-            leftGradient = leftGradientBitmap,
-            bottomGradient = bottomGradientBitmap,
         )
 
         // Single scrollable column with hero + content
@@ -3634,7 +3558,7 @@ private fun MetaDetailsContent(
             )
         }
         if (randomEpisodePlaybackPending) {
-            PlaybackHandoffBackdrop(backdropUrl = heroBackdropUrl ?: meta.backdropUrl)
+            PlaybackHandoffBackdrop(backdropUrl = backdropDataUrl)
         }
     }
 }
@@ -3721,8 +3645,6 @@ private fun BackdropLayer(
     onTrailerProgressChanged: (Long, Long) -> Unit,
     onTrailerEnded: () -> Unit,
     isScrolledPastHero: Boolean,
-    leftGradient: ImageBitmap,
-    bottomGradient: ImageBitmap,
 ) {
     var showHeroBackdropUnderlay by remember(heroBackdropRequest, backdropRequest) {
         mutableStateOf(heroBackdropRequest != null)
@@ -3763,11 +3685,6 @@ private fun BackdropLayer(
         },
         animationSpec = tween(durationMillis = if (isScrolledPastHero) 300 else 800),
         label = "trailerFade"
-    )
-    val gradientAlphaState = animateFloatAsState(
-        targetValue = if ((isTrailerPlaying && isTrailerShown) || isScrolledPastHero) 0f else 1f,
-        animationSpec = tween(durationMillis = if (isScrolledPastHero) 300 else 800),
-        label = "gradientFade"
     )
     Box(modifier = Modifier.fillMaxSize()) {
         // Show hero backdrop from previous screen as persistent underlay
@@ -3849,35 +3766,7 @@ private fun BackdropLayer(
                     }
             )
         }
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .drawWithCache {
-                    onDrawBehind {
-                        if (gradientAlphaState.value > 0f) {
-                            val srcWidth = kotlin.math.ceil(leftGradient.width * LEFT_GRADIENT_FADE_FRACTION).toInt()
-                                .coerceIn(1, leftGradient.width)
-                            val dstWidth = kotlin.math.ceil(size.width * srcWidth / leftGradient.width).toInt()
-                            val rtl = layoutDirection == LayoutDirection.Rtl
-                            drawImage(
-                                leftGradient,
-                                srcOffset = androidx.compose.ui.unit.IntOffset(
-                                    if (rtl) leftGradient.width - srcWidth else 0,
-                                    0
-                                ),
-                                srcSize = androidx.compose.ui.unit.IntSize(srcWidth, leftGradient.height),
-                                dstOffset = androidx.compose.ui.unit.IntOffset(
-                                    if (rtl) size.width.toInt() - dstWidth else 0,
-                                    0
-                                ),
-                                dstSize = androidx.compose.ui.unit.IntSize(dstWidth, size.height.toInt()),
-                                alpha = gradientAlphaState.value,
-                                filterQuality = androidx.compose.ui.graphics.FilterQuality.Low
-                            )
-                        }
-                    }
-                }
-        )
+
     }
 }
 

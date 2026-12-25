@@ -56,11 +56,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
@@ -641,62 +637,19 @@ internal fun StreamBackdrop(
                 .build()
         }
     }
-    val imageAlpha by animateFloatAsState(
-        targetValue = if (isLoading) 0.7f else 0.5f,
-        animationSpec = tween(500),
-        label = "backdrop_image_alpha"
-    )
-
-    Box(modifier = modifier
-        .fillMaxSize()
-        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-    ) {
-        // Backdrop image
+    // No horizontal scrim or dimmed photo. The source panel keeps its own
+    // existing surface so only the requested background treatment changes.
+    Box(modifier = modifier.fillMaxSize().background(backgroundColor)) {
         if (backdropModel != null) {
             AsyncImage(
                 model = backdropModel,
                 contentDescription = null,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer { alpha = imageAlpha },
+                modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,
                 alignment = Alignment.TopEnd
             )
         }
-
-        StreamGradientLayer(
-            bgColor = backgroundColor,
-            modifier = Modifier.fillMaxSize()
-        )
     }
-}
-
-@Composable
-private fun StreamGradientLayer(
-    bgColor: Color,
-    modifier: Modifier = Modifier
-) {
-    Box(
-        modifier = modifier
-            .drawWithCache {
-                val combinedGradient = Brush.horizontalGradient(
-                    colorStops = arrayOf(
-                        0.0f to bgColor,
-                        0.15f to bgColor.copy(alpha = 0.85f),
-                        0.30f to bgColor.copy(alpha = 0.40f),
-                        0.50f to bgColor.copy(alpha = 0.15f),
-                        0.70f to bgColor.copy(alpha = 0.40f),
-                        0.85f to bgColor.copy(alpha = 0.85f),
-                        1.0f to bgColor
-                    ),
-                    startX = 0f,
-                    endX = size.width
-                )
-                onDrawBehind {
-                    drawRect(brush = combinedGradient)
-                }
-            }
-    )
 }
 
 @Composable

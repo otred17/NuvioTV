@@ -63,6 +63,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.ensureActive
+import com.nuvio.tv.core.poster.TitleArtworkSlot
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -111,6 +112,7 @@ class StreamScreenViewModel @Inject constructor(
     private val serverPlayback: ServerPlayback,
     party: com.nuvio.tv.core.party.PartyRepository,
     profileManager: com.nuvio.tv.core.profile.ProfileManager,
+    private val titleArtworkStore: com.nuvio.tv.core.poster.TitleArtworkStore,
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
     private var autoPlayHandledForSession = false
@@ -158,6 +160,8 @@ class StreamScreenViewModel @Inject constructor(
     private val contentLanguage: String? = savedStateHandle.getOptionalString("contentLanguage")
     private val playbackProfileId: Int = savedStateHandle.get<String>("profileId")?.toIntOrNull()
         ?: profileManager.activeProfileId.value
+    private val routeArtworkTarget = com.nuvio.tv.core.poster.TitleArtworkTarget(contentId ?: videoId, contentType, contentName ?: title)
+    private val playbackArtworkTargets = MutableStateFlow(listOf(routeArtworkTarget))
     private val manualSelection: Boolean = savedStateHandle.get<String>("manualSelection")
         ?.toBooleanStrictOrNull()
         ?: false
@@ -336,6 +340,23 @@ class StreamScreenViewModel @Inject constructor(
                     directAutoPlayMessage = null
                 )
             }
+        }
+        // Apply the profile's selected title artwork even for direct routes from
+        // Continue Watching, search or an older cached playback route.
+        viewModelScope.launch {
+            combine(titleArtworkStore.selections, playbackArtworkTargets) { snapshot, targets -> snapshot to targets }
+                .collect { (snapshot, targets) ->
+                    if (snapshot.profileId != playbackProfileId) return@collect
+                    _uiState.update { state ->
+                        val selectedPoster = targets.firstNotNullOfOrNull { snapshot.url(it, TitleArtworkSlot.POSTER) }
+                        val selectedBackdrop = targets.firstNotNullOfOrNull { snapshot.url(it, TitleArtworkSlot.BACKDROP) }
+                        val posterValue = selectedPoster ?: state.poster
+                        val backdropValue = selectedBackdrop ?: state.backdrop
+                        val pending = state.autoPlayPlaybackInfo?.copy(poster = posterValue, backdrop = backdropValue)
+                        if (state.poster == posterValue && state.backdrop == backdropValue && pending == state.autoPlayPlaybackInfo) state
+                        else state.copy(poster = posterValue, backdrop = backdropValue, autoPlayPlaybackInfo = pending)
+                    }
+                }
         }
         loadMissingMetaDetailsIfNeeded()
         // Restore the original automatic stream picker: no persistent enable/disable chips.
@@ -541,8 +562,8 @@ class StreamScreenViewModel @Inject constructor(
                                 contentId = contentId ?: videoId.substringBefore(":"),
                                 contentType = contentType,
                                 contentName = contentName ?: title,
-                                poster = poster,
-                                backdrop = backdrop,
+                                poster = it.poster,
+                                backdrop = it.backdrop,
                                 logo = logo,
                                 videoId = videoId,
                                 season = season,
@@ -1292,6 +1313,10 @@ class StreamScreenViewModel @Inject constructor(
             if (result !is NetworkResult.Success) return@launch
 
             val meta = result.data
+            playbackArtworkTargets.value = listOf(
+                com.nuvio.tv.core.poster.TitleArtworkTarget(meta.id, meta.apiType, meta.name, meta.imdbId),
+                routeArtworkTarget
+            ).distinct()
             playbackMetaVideos = meta.videos
             if (!requiresMetadataLookup) return@launch
             val metaGenres = meta.genres.takeIf { it.isNotEmpty() }
@@ -1913,8 +1938,8 @@ class StreamScreenViewModel @Inject constructor(
             contentId = contentId ?: videoId.substringBefore(":"),  // Use explicit contentId or extract from videoId
             contentType = contentType,
             contentName = contentName ?: title,
-            poster = poster,
-            backdrop = backdrop,
+            poster = _uiState.value.poster,
+            backdrop = _uiState.value.backdrop,
             logo = logo,
             videoId = videoId,
             season = season,

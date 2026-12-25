@@ -28,6 +28,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.rememberUpdatedState
+import com.nuvio.tv.ui.components.LocalTitleArtwork
+import com.nuvio.tv.core.poster.TitleArtworkSlot
+import com.nuvio.tv.core.poster.TitleArtworkTarget
+import com.nuvio.tv.core.poster.artworkTarget
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.navigation.NavHostController
@@ -122,6 +127,7 @@ private fun PlaybackNavHost(
     discoverIsRoot: Boolean
 ) {
     val playbackAvailability = LocalPlaybackAvailability.current
+    val selectedArtwork = rememberUpdatedState(LocalTitleArtwork.current)
     val context = LocalContext.current
     val backgroundTrailerController = LocalBackgroundTrailerController.current
     fun isLeavingFramedHeroTrailer(): Boolean {
@@ -146,8 +152,8 @@ private fun PlaybackNavHost(
                 videoId = media.videoId ?: media.metaId,
                 contentType = media.type,
                 title = media.title,
-                poster = media.poster,
-                backdrop = media.background,
+                poster = selectedArtwork.value.url(TitleArtworkTarget(media.metaId, media.type, media.title), TitleArtworkSlot.POSTER) ?: media.poster,
+                backdrop = selectedArtwork.value.url(TitleArtworkTarget(media.metaId, media.type, media.title), TitleArtworkSlot.BACKDROP) ?: media.background,
                 logo = media.logo,
                 season = media.season,
                 episode = media.episode,
@@ -249,8 +255,8 @@ private fun PlaybackNavHost(
                         videoId = item.progress.videoId,
                         contentType = item.progress.contentType,
                         title = item.progress.name,
-                        poster = item.progress.poster,
-                        backdrop = item.progress.backdrop,
+                        poster = selectedArtwork.value.url(item.artworkTarget(), TitleArtworkSlot.POSTER) ?: item.progress.poster,
+                        backdrop = selectedArtwork.value.url(item.artworkTarget(), TitleArtworkSlot.BACKDROP) ?: item.progress.backdrop,
                         logo = item.progress.logo,
                         season = item.progress.season,
                         episode = item.progress.episode,
@@ -270,8 +276,8 @@ private fun PlaybackNavHost(
                         videoId = item.info.videoId,
                         contentType = item.info.contentType,
                         title = item.info.name,
-                        poster = item.info.poster,
-                        backdrop = item.info.backdrop,
+                        poster = selectedArtwork.value.url(item.artworkTarget(), TitleArtworkSlot.POSTER) ?: item.info.poster,
+                        backdrop = selectedArtwork.value.url(item.artworkTarget(), TitleArtworkSlot.BACKDROP) ?: item.info.backdrop,
                         logo = item.info.logo,
                         season = item.info.season,
                         episode = item.info.episode,
