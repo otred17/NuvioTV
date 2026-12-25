@@ -35,8 +35,13 @@ class CatalogTitleTranslationTest {
 
     @Test
     fun `known catalogue headings are deterministic and unknown names preserved`() {
-        assertEquals("الأكثر شعبية - مسلسل", localizeCatalogueTitle("Popular - مسلسل"))
-        assertEquals("مختارات - فيلم", localizeCatalogueTitle("Featured - فيلم"))
+        assertEquals("المسلسلات الأكثر شعبية", localizeCatalogueTitle("Popular - مسلسل"))
+        assertEquals("أفلام مختارة", localizeCatalogueTitle("Featured - فيلم"))
+        assertEquals("الأفلام الرائجة الآن", localizeCatalogueTitle("Trending - Movie"))
+        assertEquals("المسلسلات التي تُعرض الآن", localizeCatalogueTitle("On the Air - Series"))
+        assertEquals("أعلى المسلسلات تقييماً", localizeCatalogueTitle("Top Rated - مسلسل"))
+        assertEquals("مسلسلات نتفلكس", localizeCatalogueTitle("Netflix - Series"))
+        assertEquals("أفلام نتفلكس", localizeCatalogueTitle("Netflix - Movie"))
         assertEquals("My Custom Collection - فيلم", localizeCatalogueTitle("My Custom Collection - Movie"))
         assertEquals("Science - Fiction", localizeCatalogueTitle("Science - Fiction"))
     }

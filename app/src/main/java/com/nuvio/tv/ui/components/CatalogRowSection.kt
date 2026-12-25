@@ -275,10 +275,10 @@ fun CatalogRowSection(
         val raw = catalogRow.rawType.takeIf { it.isNotBlank() } ?: catalogRow.apiType
         localizedContentType(catalogContext, raw)
     }
-    val catalogTitle = remember(catalogRow.catalogName, typeLabel, showCatalogTypeSuffix) {
+    val catalogTitle = remember(catalogRow.catalogName, catalogRow.addonId, typeLabel, showCatalogTypeSuffix) {
         val formattedName = catalogRow.catalogName.replaceFirstChar { it.uppercase() }
         if (formattedName.isBlank()) ""
-        else if (showCatalogTypeSuffix && typeLabel.isNotEmpty()) "$formattedName - $typeLabel" else formattedName
+        else if (showCatalogTypeSuffix && !com.nuvio.tv.core.mal.isCuratedHomeCatalog(catalogRow.addonId) && typeLabel.isNotEmpty()) "$formattedName - $typeLabel" else formattedName
     }
 
     Column(modifier = modifier.fillMaxWidth().then(
@@ -445,6 +445,13 @@ fun CatalogRowSection(
                     null
                 }
 
+                RankedCatalogCard(
+                    rank = (index + 1).takeIf {
+                        catalogRow.addonId == com.nuvio.tv.core.mal.TMDB_DISCOVERY_ID &&
+                            com.nuvio.tv.core.mal.isRankedDiscoveryCatalog(catalogRow.catalogId)
+                    },
+                    showBadge = !isPlaceholder
+                ) {
                 ContentCard(
                     item = item,
                     posterCardStyle = posterCardStyle,
@@ -475,6 +482,7 @@ fun CatalogRowSection(
                         ),
                     focusRequester = cardFocusRequester
                 )
+                }
             }
 
             if (!showSeeAll && catalogRow.isLoading) {

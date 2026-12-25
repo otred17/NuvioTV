@@ -160,6 +160,26 @@ interface TmdbApi {
         @Query("api_key") apiKey: String
     ): Response<TmdbNetworkDetailsResponse>
 
+    /** TMDB daily trend scores, not lifetime popularity. */
+    @GET("trending/{kind}/day")
+    suspend fun trendingToday(
+        @Path("kind") kind: String,
+        @Query("api_key") apiKey: String,
+        @Query("language") language: String,
+        @Query("page") page: Int = 1
+    ): Response<TmdbDiscoverResponse>
+
+    /** Official /movie/now_playing, /tv/on_the_air and /{kind}/top_rated lists. */
+    @GET("{kind}/{list}")
+    suspend fun officialCatalog(
+        @Path("kind") kind: String,
+        @Path("list") list: String,
+        @Query("api_key") apiKey: String,
+        @Query("language") language: String,
+        @Query("page") page: Int = 1,
+        @Query("region") region: String? = null
+    ): Response<TmdbDiscoverResponse>
+
     @GET("discover/movie")
     suspend fun discoverMovies(
         @Query("api_key") apiKey: String,
@@ -742,7 +762,11 @@ data class TmdbDiscoverResult(
     @Json(name = "first_air_date") val firstAirDate: String? = null,
     @Json(name = "vote_average") val voteAverage: Double? = null,
     @Json(name = "vote_count") val voteCount: Int? = null,
-    @Json(name = "popularity") val popularity: Double? = null
+    @Json(name = "popularity") val popularity: Double? = null,
+    @Json(name = "genre_ids") val genreIds: List<Int> = emptyList(),
+    @Json(name = "original_language") val originalLanguage: String? = null,
+    @Json(name = "origin_country") val originCountry: List<String> = emptyList(),
+    val adult: Boolean? = null
 )
 
 @JsonClass(generateAdapter = true)

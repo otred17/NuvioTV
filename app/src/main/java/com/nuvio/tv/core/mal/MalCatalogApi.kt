@@ -20,6 +20,17 @@ internal interface MalCatalogApi {
         @Query("fields") fields: String = "alternative_titles,start_date,media_type,mean,nsfw"
     ): Response<MalPage>
 
+    @GET("anime/season/{year}/{season}")
+    suspend fun seasonal(
+        @Header("X-MAL-CLIENT-ID") clientId: String,
+        @Path("year") year: Int,
+        @Path("season") season: String,
+        @Query("sort") sort: String = "anime_num_list_users",
+        @Query("limit") limit: Int,
+        @Query("offset") offset: Int,
+        @Query("fields") fields: String = "alternative_titles,start_date,media_type,mean,nsfw"
+    ): Response<MalPage>
+
     @GET("anime")
     suspend fun search(
         @Header("X-MAL-CLIENT-ID") clientId: String,

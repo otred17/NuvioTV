@@ -66,6 +66,59 @@ class MalCatalogService @Inject constructor(
 
     suspend fun activeAddon(): Addon? = addonFor(settingsStore.snapshot())
 
+    fun discoveryAddon(): Addon? =
+        tmdbService.apiKey().takeIf(String::isNotBlank)?.let { tmdbDiscoveryAddon(context) }
+
+    suspend fun discoveryCatalog(
+        catalogId: String, catalogName: String, type: String, skip: Int
+    ): NetworkResult<CatalogRow> {
+        val list = TmdbDiscoveryList.entries.firstOrNull { it.catalogId == catalogId && (if (it.movie) "movie" else "series") == type }
+            ?: return NetworkResult.Error(context.getString(R.string.discovery_unavailable))
+        val key = tmdbService.apiKey().takeIf(String::isNotBlank)
+            ?: return NetworkResult.Error(context.getString(R.string.discovery_unavailable))
+        val profile = settingsStore.activeProfileId()
+        val startPage = if (list.ranked) 1 else skip.coerceAtLeast(0) / 20 + 1
+        if (list.ranked && skip > 0) return NetworkResult.Error(context.getString(R.string.discovery_unavailable))
+        return try {
+            val all = mutableListOf<com.nuvio.tv.data.remote.api.TmdbDiscoverResult>()
+            var page = startPage
+            var hasMore = false
+            // Only a second page if exclusions leave a top-ten row short.
+            for (attempt in 0 until (if (list.ranked) 2 else 1)) {
+                if (attempt > 0 && (!hasMore || discoveryPreviews(all, list).size >= 10)) break
+                val response = mapRequests.withPermit {
+                    if (list.ranked) tmdbApi.trendingToday(list.kind, key, "ar-SA", page)
+                    else tmdbApi.officialCatalog(
+                        list.kind, list.endpoint, key, "ar-SA", page,
+                        region = if (list == TmdbDiscoveryList.NOW_PLAYING) "SA" else null
+                    )
+                }
+                val body = response.body()
+                if (!response.isSuccessful || body == null) {
+                    if (all.isEmpty()) return NetworkResult.Error(context.getString(R.string.discovery_unavailable), response.code())
+                    break
+                }
+                all += body.results.orEmpty()
+                hasMore = page < (body.totalPages ?: page) && body.results.orEmpty().isNotEmpty()
+                if (hasMore) page++ else break
+            }
+            if (profile != settingsStore.activeProfileId()) {
+                return NetworkResult.Error(context.getString(R.string.discovery_unavailable))
+            }
+            NetworkResult.Success(CatalogRow(
+                addonId = TMDB_DISCOVERY_ID, addonName = "TMDB", addonBaseUrl = TMDB_DISCOVERY_BASE,
+                catalogId = catalogId, catalogName = catalogName, type = list.type, rawType = type,
+                items = discoveryPreviews(all, list), hasMore = !list.ranked && hasMore,
+                supportsSkip = !list.ranked, currentPage = startPage - 1,
+                skipStep = if (list.ranked) 10 else 20, nextSkip = startPage * 20
+            ))
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            NetworkResult.Error(context.getString(R.string.discovery_unavailable))
+        }
+    }
+
     fun addonFor(settings: MalSettings): Addon? =
         if (settings.profileId != settingsStore.activeProfileId()) null else (
             malCatalogAddon(
@@ -74,7 +127,10 @@ class MalCatalogService @Inject constructor(
                 context.getString(R.string.mal_airing),
                 context.getString(R.string.mal_movies),
                 context.getString(R.string.mal_search_series),
-                context.getString(R.string.mal_search_movies)
+                context.getString(R.string.mal_search_movies),
+                context.getString(R.string.mal_seasonal),
+                context.getString(R.string.mal_popular),
+                context.getString(R.string.mal_favorite)
             ) ?: malFallbackAddon(
                 settings, context.getString(R.string.mal_fallback_source),
                 context.getString(R.string.mal_fallback_series), context.getString(R.string.mal_fallback_movies)
@@ -121,11 +177,11 @@ class MalCatalogService @Inject constructor(
         }
         val movie = catalogId == MAL_MOVIES || catalogId == MAL_SEARCH_MOVIES
         val expectedType = if (movie) "movie" else "series"
-        if (type != expectedType || catalogId !in setOf(MAL_TOP_SERIES, MAL_AIRING, MAL_MOVIES, MAL_SEARCH_SERIES, MAL_SEARCH_MOVIES)) {
+        if (type != expectedType || catalogId !in setOf(MAL_TOP_SERIES, MAL_AIRING, MAL_MOVIES, MAL_SEASONAL, MAL_POPULAR, MAL_FAVORITE, MAL_SEARCH_SERIES, MAL_SEARCH_MOVIES)) {
             return NetworkResult.Error(context.getString(R.string.mal_unavailable))
         }
-        if (catalogId == MAL_TOP_SERIES && !settings.topSeries ||
-            catalogId == MAL_AIRING && !settings.airing || catalogId == MAL_MOVIES && !settings.movies) {
+        if (catalogId in setOf(MAL_TOP_SERIES, MAL_POPULAR, MAL_FAVORITE) && !settings.topSeries ||
+            catalogId in setOf(MAL_AIRING, MAL_SEASONAL) && !settings.airing || catalogId == MAL_MOVIES && !settings.movies) {
             return NetworkResult.Error(context.getString(R.string.mal_unavailable))
         }
         val offset = skip.coerceIn(0, 10000)
@@ -143,9 +199,21 @@ class MalCatalogService @Inject constructor(
             for (attempt in 0..1) {
                 val response = malRequests.withPermit {
                     if (search) malApi.search(settings.clientId, query, MAL_PAGE_SIZE, nextOffset)
-                    else malApi.ranking(settings.clientId, when (catalogId) {
+                    else if (catalogId == MAL_SEASONAL) {
+                        // MAL's seasonal list is ranked by real list-user membership, not a fictional daily score.
+                        val now = java.time.LocalDate.now(java.time.ZoneOffset.UTC)
+                        val season = when (now.monthValue) {
+                            in 1..3 -> "winter"
+                            in 4..6 -> "spring"
+                            in 7..9 -> "summer"
+                            else -> "fall"
+                        }
+                        malApi.seasonal(settings.clientId, now.year, season, limit = MAL_PAGE_SIZE, offset = nextOffset)
+                    } else malApi.ranking(settings.clientId, when (catalogId) {
                         MAL_AIRING -> "airing"
                         MAL_MOVIES -> "movie"
+                        MAL_POPULAR -> "bypopularity"
+                        MAL_FAVORITE -> "favorite"
                         else -> "tv"
                     }, MAL_PAGE_SIZE, nextOffset)
                 }

@@ -12,8 +12,11 @@
     <string name="mal_invalid_client">تعذر التحقق من المعرّف. تأكد من المعرّف والاتصال بالإنترنت.</string>
     <string name="mal_missing_client">فعّل MyAnimeList وأدخل معرّف التطبيق أولاً.</string>
     <string name="mal_unavailable">MyAnimeList غير متاح حالياً. حاول لاحقاً.</string>
-    <string name="mal_top_series">أعلى مسلسلات الأنمي تقييماً</string>
-    <string name="mal_airing">الأنمي الجاري عرضه</string>
+    <string name="mal_top_series">أعلى الأنميات تقييماً</string>
+    <string name="mal_airing">الأنميات التي تُعرض الآن</string>
+    <string name="mal_seasonal">الأنميات الرائجة هذا الموسم</string>
+    <string name="mal_popular">الأنميات الأكثر شعبية</string>
+    <string name="mal_favorite">الأنميات المفضلة لدى الجمهور</string>
     <string name="mal_movies">أعلى أفلام الأنمي تقييماً</string>
     <string name="mal_home_row">عرض هذا التصنيف من MyAnimeList في الرئيسية</string>
     <string name="mal_search_series">مسلسلات الأنمي - MyAnimeList</string>
@@ -28,4 +31,11 @@
     <string name="mal_fallback_movies">أفلام الأنمي - TMDB مؤقتاً</string>
     <string name="mal_fallback_row">إظهار صف الأنمي المؤقت من TMDB إلى حين ربط MyAnimeList</string>
     <string name="mal_anime_genre">أنمي</string>
+    <string name="discovery_trending_movies">الأفلام الرائجة الآن • أفضل 10</string>
+    <string name="discovery_trending_series">المسلسلات الرائجة الآن • أفضل 10</string>
+    <string name="discovery_now_playing">الأفلام التي تُعرض الآن</string>
+    <string name="discovery_on_air">المسلسلات التي تُعرض الآن</string>
+    <string name="discovery_top_movies">أعلى الأفلام تقييماً</string>
+    <string name="discovery_top_series">أعلى المسلسلات تقييماً</string>
+    <string name="discovery_unavailable">تعذر تحميل كتالوج TMDB. حاول لاحقاً.</string>
 </resources>

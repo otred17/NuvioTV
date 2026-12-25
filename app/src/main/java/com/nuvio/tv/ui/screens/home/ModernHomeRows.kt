@@ -1041,6 +1041,13 @@ internal fun ModernRowSection(
                                 }
                             }
                             val placeholderFocusBlock = isPlaceholder && index > 0
+                            com.nuvio.tv.ui.components.RankedCatalogCard(
+                                rank = (index + 1).takeIf {
+                                    row.addonId == com.nuvio.tv.core.mal.TMDB_DISCOVERY_ID &&
+                                        com.nuvio.tv.core.mal.isRankedDiscoveryCatalog(row.catalogId)
+                                },
+                                showBadge = !isPlaceholder
+                            ) {
                             ModernCatalogRowItem(
                                 item = item,
                                 payload = payload,
@@ -1086,6 +1093,7 @@ internal fun ModernRowSection(
                                     Modifier
                                 }
                             )
+                            }
                         }
                     }
                 }
