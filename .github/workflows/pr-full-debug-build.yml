@@ -99,7 +99,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           APK=$(find app/build/outputs/apk -name "*.apk" | head -n 1)
-          test -n "$APK" || (echo "لم يتم العثور على ملف APK" && exit 1)
+          test -n "$APK"
           cp "$APK" /tmp/Filmr-TV-latest.apk
           gh release delete latest-dev -y 2>/dev/null || true
-          gh release create latest-dev /tmp/Filmr-TV-latest.apk             --target "${{ github.sha }}"             --title "Filmr TV (latest dev)"             --notes "Build from commit ${{ github.sha }}" 
+          gh release create latest-dev /tmp/Filmr-TV-latest.apk --target "${{ github.sha }}" --title "Filmr TV (latest dev)" --notes "Build from commit ${{ github.sha }}"
