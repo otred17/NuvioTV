@@ -286,6 +286,18 @@ interface TmdbApi {
         @Query("append_to_response") append: String = "alternative_titles,translations"
     ): Response<CloudStreamIdentityResponse>
 
+    /** Strict title/year identity fallback for add-on cards that lack external IDs. */
+    @GET("search/{kind}")
+    suspend fun searchArtworkIdentity(
+        @Path("kind") kind: String,
+        @Query("api_key") apiKey: String,
+        @Query("query") query: String,
+        @Query("language") language: String,
+        @Query("year") year: Int? = null,
+        @Query("first_air_date_year") firstAirDateYear: Int? = null,
+        @Query("include_adult") includeAdult: Boolean = false
+    ): Response<TmdbDiscoverResponse>
+
     /** Shows whose names match [query]: other shows of a show's name. */
     @GET("search/tv")
     suspend fun searchTv(

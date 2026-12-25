@@ -26,7 +26,7 @@ fun MetaPreviewDto.toDomainOrNull(catalogType: String, sourceAddonBaseUrl: Strin
         status = status?.trim()?.takeIf { it.isNotBlank() },
         released = released,
         country = country,
-        imdbId = imdbId,
+        imdbId = imdbId?.takeIf { it.isNotBlank() } ?: (alternateImdbId as? String),
         slug = slug,
         landscapePoster = landscapePoster,
         rawPosterUrl = rawPosterUrl,
@@ -37,6 +37,17 @@ fun MetaPreviewDto.toDomainOrNull(catalogType: String, sourceAddonBaseUrl: Strin
         trailers = mapTrailers(trailers, trailerStreams),
         trailerYtIds = collectTrailerYtIds(trailers, trailerStreams),
         trailerUrls = collectTrailerUrls(trailers, trailerStreams),
-        sourceAddonBaseUrl = sourceAddonBaseUrl
+        sourceAddonBaseUrl = sourceAddonBaseUrl,
+        explicitTmdbId = explicitPositiveTmdbId(tmdbId) ?: explicitPositiveTmdbId(alternateTmdbId)
     )
+}
+
+/** Add-ons expose explicit TMDB ids as strings or JSON numbers. Never infer one
+ * from an opaque item id or truncate a fractional number. */
+internal fun explicitPositiveTmdbId(raw: Any?): Int? = when (raw) {
+    is String -> raw.trim().removePrefix("tmdb:").toIntOrNull()?.takeIf { it > 0 }
+    is Number -> raw.toDouble().let { n ->
+        n.toInt().takeIf { it > 0 && n.isFinite() && it.toDouble() == n }
+    }
+    else -> null
 }

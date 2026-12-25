@@ -287,6 +287,11 @@ fun ContentCard(
         val imageUrl = manualArt ?: rememberArabicPosterUrl(
             contentId = item.id, contentType = item.apiType, original = originalImageUrl,
             imdbId = item.imdbId,
+            explicitTmdbId = item.explicitTmdbId,
+            title = item.name,
+            releaseInfo = item.releaseInfo,
+            released = item.released,
+            allowTitleLookup = allowArabicPosterTitleLookup(item.sourceAddonBaseUrl),
             eligible = !globalLandscape && !isBackdropExpanded && !isPlaceholderItem &&
                 item.posterShape == com.nuvio.tv.domain.model.PosterShape.POSTER &&
                 (item.rawPosterUrl.isNullOrBlank() || item.rawPosterUrl == item.poster)

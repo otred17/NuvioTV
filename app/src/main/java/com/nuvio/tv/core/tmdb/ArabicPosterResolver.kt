@@ -4,6 +4,8 @@ import android.os.SystemClock
 import com.nuvio.tv.BuildConfig
 import com.nuvio.tv.data.remote.api.TmdbApi
 import com.nuvio.tv.data.remote.api.TmdbImage
+import com.nuvio.tv.data.remote.api.TmdbDiscoverResult
+import java.text.Normalizer
 import java.util.LinkedHashMap
 import java.util.Locale
 import javax.inject.Inject
@@ -30,16 +32,60 @@ internal fun arabicPosterMediaType(type: String): String? =
         else -> null
     }
 
-internal fun arabicPosterLookupId(contentId: String, imdbId: String?): String? {
+internal fun arabicPosterLookupId(contentId: String, imdbId: String?, explicitTmdbId: Int? = null): String? {
     val clean = contentId.trim().removePrefix("movie:").removePrefix("series:")
-    val imdb = Regex("^tt[0-9]+$")
-    val original = clean.substringBefore(':')
-    if (imdb.matches(original)) return original
+    val imdb = Regex("^tt[0-9]+$", RegexOption.IGNORE_CASE)
+    val imdbCandidate = clean.removePrefix("imdb:").substringBefore(':')
+    if (imdb.matches(imdbCandidate)) return imdbCandidate.lowercase(Locale.ROOT)
     if (clean.startsWith("tmdb:")) {
-        val numeric = clean.removePrefix("tmdb:").substringBefore(':')
+        val numeric = clean.removePrefix("tmdb:").removePrefix("movie:").removePrefix("tv:")
+            .removePrefix("series:").substringBefore(':')
         if ((numeric.toIntOrNull() ?: 0) > 0) return "tmdb:$numeric"
     }
-    return imdbId?.trim()?.substringBefore(':')?.takeIf { imdb.matches(it) }
+    if (explicitTmdbId != null && explicitTmdbId > 0) return "tmdb:$explicitTmdbId"
+    return imdbId?.trim()?.removePrefix("imdb:")?.substringBefore(':')
+        ?.takeIf { imdb.matches(it) }?.lowercase(Locale.ROOT)
+}
+
+private val YEAR_PREFIX = Regex("^\\s*\\(?(18[0-9]{2}|19[0-9]{2}|20[0-9]{2}|21[0-9]{2})(?:$|[-–—/\\s)])")
+internal fun arabicPosterYear(releaseInfo: String?, released: String?): Int? {
+    val a = releaseInfo?.let { YEAR_PREFIX.find(it)?.groupValues?.get(1)?.toIntOrNull() }
+    val b = released?.let { YEAR_PREFIX.find(it)?.groupValues?.get(1)?.toIntOrNull() }
+    return if (a != null && b != null && a != b) null else a ?: b
+}
+
+private fun normalizedPosterTitle(title: String): String =
+    Normalizer.normalize(title, Normalizer.Form.NFKC)
+        .replace('’', '\'')
+        .trim().replace(Regex("\\s+"), " ").lowercase(Locale.ROOT)
+
+/** Never guess from a similarly named work or a candidate on an incomplete result page. */
+internal fun exactPosterIdentity(
+    title: String,
+    year: Int,
+    mediaType: String,
+    candidates: List<TmdbDiscoverResult>,
+    totalPages: Int?
+): Int? {
+    if (totalPages != 1) return null
+    val query = normalizedPosterTitle(title)
+    if (query.length !in 2..160 || year !in 1800..2199) return null
+    return candidates.asSequence().filter { candidate ->
+        val names = if (mediaType == "movie") listOf(candidate.title, candidate.originalTitle)
+            else listOf(candidate.name, candidate.originalName)
+        val date = if (mediaType == "movie") candidate.releaseDate else candidate.firstAirDate
+        candidate.id > 0 && date?.take(4)?.toIntOrNull() == year &&
+            names.filterNotNull().any { normalizedPosterTitle(it) == query }
+    }.map { it.id }.distinct().toList().singleOrNull()
+}
+
+private fun titleLookupKey(title: String?, year: Int?, allowed: Boolean): String? {
+    if (!allowed || title.isNullOrBlank() || year == null) return null
+    // Do not send URLs, private identifiers or filenames to the public search API.
+    val query = normalizedPosterTitle(title)
+    if (query.length !in 2..160 || year !in 1800..2199 ||
+        query.contains("://") || query.contains('/') || query.contains('\\') || query.contains('@')) return null
+    return "title:$year:$query"
 }
 
 /**
@@ -61,20 +107,30 @@ class ArabicPosterResolver @Inject constructor(
     private val network = Semaphore(3)
     private val locks = Array(64) { Mutex() }
 
-    private fun key(id: String, type: String, imdbId: String?): String? =
-        arabicPosterLookupId(id, imdbId)?.let { "$type:$it" }
+    private fun key(
+        id: String, type: String, imdbId: String?, explicitTmdbId: Int?,
+        title: String?, year: Int?, allowTitleLookup: Boolean
+    ): String? = (arabicPosterLookupId(id, imdbId, explicitTmdbId)
+        ?: titleLookupKey(title, year, allowTitleLookup))?.let { "$type:$it" }
     private fun entry(key: String): Result? = synchronized(cache) {
         cache[key]?.takeIf { it.until > SystemClock.elapsedRealtime() }
     }
 
-    fun cached(id: String, type: String, imdbId: String?, logo: Boolean = false): String? =
-        arabicPosterMediaType(type)?.let { mediaType -> key(id, mediaType, imdbId)?.let { entry(it)?.url(logo) } }
+    fun cached(
+        id: String, type: String, imdbId: String?, logo: Boolean = false,
+        explicitTmdbId: Int? = null, title: String? = null, year: Int? = null, allowTitleLookup: Boolean = false
+    ): String? = arabicPosterMediaType(type)?.let { mediaType ->
+        key(id, mediaType, imdbId, explicitTmdbId, title, year, allowTitleLookup)?.let { entry(it)?.url(logo) }
+    }
 
-    suspend fun resolve(id: String, type: String, imdbId: String?, logo: Boolean = false): String? {
+    suspend fun resolve(
+        id: String, type: String, imdbId: String?, logo: Boolean = false,
+        explicitTmdbId: Int? = null, title: String? = null, year: Int? = null, allowTitleLookup: Boolean = false
+    ): String? {
         val mediaType = arabicPosterMediaType(type) ?: return null
-        val lookupId = arabicPosterLookupId(id, imdbId) ?: return null
+        val lookupId = arabicPosterLookupId(id, imdbId, explicitTmdbId)
         if (BuildConfig.TMDB_API_KEY.isBlank()) return null
-        val requestKey = key(id, mediaType, imdbId) ?: return null
+        val requestKey = key(id, mediaType, imdbId, explicitTmdbId, title, year, allowTitleLookup) ?: return null
         entry(requestKey)?.let { return it.url(logo) }
         return withContext(Dispatchers.IO) {
             // Reuse the same request for rows showing the same item.
@@ -84,10 +140,26 @@ class ArabicPosterResolver @Inject constructor(
                 var ttl = 30_000L // transient network/error; retry on a later visit
                 val artwork = try {
                     network.withPermit {
-                        val tmdbId = tmdbService.ensureTmdbId(lookupId, mediaType)?.toIntOrNull()
+                        val tmdbId = if (lookupId != null) {
+                            tmdbService.ensureTmdbId(lookupId, mediaType)?.toIntOrNull()
+                        } else if (title != null && year != null) {
+                            val language = if (title.any { it in '\u0600'..'\u06ff' }) "ar-SA" else "en-US"
+                            val response = tmdbApi.searchArtworkIdentity(
+                                mediaType, BuildConfig.TMDB_API_KEY, title.trim(), language,
+                                year.takeIf { mediaType == "movie" }, year.takeIf { mediaType == "tv" }
+                            )
+                            val body = response.body()?.takeIf { response.isSuccessful }
+                            if (body != null) ttl = 60 * 60 * 1000L
+                            exactPosterIdentity(title, year, mediaType, body?.results.orEmpty(), body?.totalPages)
+                        } else null
                         if (tmdbId == null || tmdbId <= 0) {
                             null
                         } else {
+                            val canonicalKey = "$mediaType:tmdb:$tmdbId"
+                            entry(canonicalKey)?.let { cached ->
+                                ttl = (cached.until - SystemClock.elapsedRealtime()).coerceAtLeast(1L)
+                                return@withPermit cached.artwork
+                            }
                             val response = if (mediaType == "tv") {
                                 tmdbApi.getTvImages(tmdbId, BuildConfig.TMDB_API_KEY, "ar")
                             } else {
@@ -96,12 +168,14 @@ class ArabicPosterResolver @Inject constructor(
                             if (!response.isSuccessful || response.body() == null) null
                             else {
                                 ttl = 6 * 60 * 60 * 1000L
-                                Artwork(
+                                val result = Artwork(
                                     poster = selectArabicPosterPath(response.body()?.posters.orEmpty())
                                         ?.let { "https://image.tmdb.org/t/p/w500$it" },
                                     logo = selectArabicPosterPath(response.body()?.logos.orEmpty())
                                         ?.let { "https://image.tmdb.org/t/p/w500$it" }
                                 )
+                                synchronized(cache) { cache[canonicalKey] = Result(result, SystemClock.elapsedRealtime() + ttl) }
+                                result
                             }
                         }
                     }
