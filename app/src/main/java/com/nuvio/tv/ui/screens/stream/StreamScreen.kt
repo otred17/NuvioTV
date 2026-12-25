@@ -1010,38 +1010,6 @@ private fun RightStreamSection(
                         )
                     }
                 }
-                if (pluginToggles.isNotEmpty()) {
-                    androidx.compose.foundation.lazy.LazyRow(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        items(
-                            count = pluginToggles.size,
-                            key = { pluginToggles[it].id }
-                        ) { idx ->
-                            val item = pluginToggles[idx]
-                            val bg = if (item.enabled) Color.White else Color.White.copy(alpha = 0.12f)
-                            val fg = if (item.enabled) Color.Black else Color.White
-                            androidx.compose.material3.Surface(
-                                onClick = {
-                                    onTogglePlugin(item.id, !item.enabled)
-                                },
-                                color = bg,
-                                shape = androidx.compose.foundation.shape.RoundedCornerShape(50)
-                            ) {
-                                Text(
-                                    text = if (item.enabled) "✓ ${item.name}" else item.name,
-                                    color = fg,
-                                    style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-
                 // Streams / loading / error / empty
                 Box(
                     modifier = Modifier
