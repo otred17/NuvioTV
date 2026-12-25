@@ -1,11 +1,18 @@
 package com.nuvio.tv.core.plugin
 
+import android.app.ActivityManager
+import android.content.Context
 import android.util.Log
 import com.nuvio.tv.BuildConfig
 import com.nuvio.tv.core.plugin.cloudstream.toNuvioType
 import com.nuvio.tv.core.plugin.cloudstream.tvTypeFromString
 import com.nuvio.tv.core.plugin.cloudstream.ExternalExtensionLoader
 import com.nuvio.tv.core.plugin.cloudstream.ExternalExtensionRunner
+import com.nuvio.tv.core.plugin.cloudstream.CloudStreamPartialReplay
+import com.nuvio.tv.core.plugin.cloudstream.cloudStreamParallelism
+import com.nuvio.tv.core.plugin.cloudstream.cloudStreamRoute
+import com.nuvio.tv.core.plugin.cloudstream.cloudStreamSpecialist
+import com.nuvio.tv.core.plugin.cloudstream.cloudStreamPriorityOrder
 import com.nuvio.tv.core.plugin.cloudstream.ExternalRepoParser
 import com.nuvio.tv.core.plugin.cloudstream.normalizeExternalRepoLink
 import com.nuvio.tv.core.plugin.cloudstream.unwrapExternalRepoLink
@@ -43,6 +50,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -55,6 +64,7 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -81,7 +91,8 @@ class PluginManager @Inject constructor(
     private val authManager: com.nuvio.tv.core.auth.AuthManager,
     private val externalRepoParser: ExternalRepoParser,
     private val externalExtensionLoader: ExternalExtensionLoader,
-    private val externalExtensionRunner: ExternalExtensionRunner
+    private val externalExtensionRunner: ExternalExtensionRunner,
+    @ApplicationContext private val appContext: Context
 ) {
     private val moshi = Moshi.Builder()
         .addLast(KotlinJsonAdapterFactory())
@@ -216,11 +227,32 @@ class PluginManager @Inject constructor(
     }
     
     // Single-flight map to prevent duplicate scraper executions
-    private val inFlightScrapers = ConcurrentHashMap<String, kotlinx.coroutines.Deferred<List<LocalScraperResult>>>()
+    private class ScraperFlight(
+        val result: kotlinx.coroutines.Deferred<List<LocalScraperResult>>,
+        val partials: CloudStreamPartialReplay<List<LocalScraperResult>>
+    )
+    private val inFlightScrapers = ConcurrentHashMap<String, ScraperFlight>()
     
     // Semaphore to limit concurrent scrapers
     private val scraperSemaphore = Semaphore(MAX_CONCURRENT_SCRAPERS)
-    private val externalDexSlots = Semaphore(3)
+    // Keep DEX concurrency inside the existing global ten-scraper budget.
+    // Low-memory/weak TV boxes retain the original conservative four slots.
+    private val externalDexSlots = Semaphore(resolveCloudStreamParallelism())
+
+    private fun resolveCloudStreamParallelism(): Int {
+        val limit = runCatching {
+            val manager = appContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+            val info = ActivityManager.MemoryInfo().also { manager.getMemoryInfo(it) }
+            cloudStreamParallelism(
+                lowMemory = manager.isLowRamDevice || info.lowMemory,
+                totalRamMb = info.totalMem / (1024L * 1024L),
+                memoryClassMb = manager.memoryClass,
+                cores = Runtime.getRuntime().availableProcessors()
+            )
+        }.getOrDefault(4)
+        Log.d(TAG, "CloudStream parallel provider limit: $limit")
+        return limit
+    }
 
     
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -308,12 +340,31 @@ class PluginManager @Inject constructor(
 
     // Combined flow of enabled scrapers
     val enabledScrapers: Flow<List<ScraperInfo>> = combine(
-        scrapers,
-        pluginsEnabled
-    ) { scraperList, enabled ->
-        if (enabled) scraperList.filter { it.enabled } else emptyList()
+        scrapers, repositories, pluginsEnabled
+    ) { scraperList, repositoryList, enabled ->
+        val activeRepos = repositoryList.filter { it.enabled }.mapTo(hashSetOf()) { it.id }
+        if (enabled) scraperList.filter { it.enabled && (it.type != RepositoryType.EXTERNAL_DEX ||
+            (it.manifestEnabled && it.repositoryId in activeRepos)) } else emptyList()
     }
-    
+
+    suspend fun restoreCloudStreamAutomaticSearch() {
+        reconcileMutex.withLock { dataStore.restoreCloudStreamAutomaticSearch() }
+    }
+
+    // Warm only installed, enabled DEX extensions while details are visible.
+    // No speculative link requests and no boot-time work on weak devices.
+    suspend fun warmCloudStreamForTitle(id: String, mediaType: String) = coroutineScope {
+        restoreCloudStreamAutomaticSearch()
+        val dex = enabledScrapers.first().filter { it.type == RepositoryType.EXTERNAL_DEX }
+        if (dex.isEmpty()) return@coroutineScope
+        launch(Dispatchers.IO) { externalExtensionRunner.warmIdentity(id, mediaType) }
+        for (scraper in dex) {
+            currentCoroutineContext().ensureActive()
+            withContext(pluginDispatcher) { externalExtensionLoader.ensureExtractorsLoaded(listOf(scraper.id)) }
+            delay(25)
+        }
+    }
+
     /**
      * Add a new repository from manifest URL.
      * Auto-detects format: tries NuvioTV manifest first, then external repo format.
@@ -807,6 +858,7 @@ class PluginManager @Inject constructor(
             return@coroutineScope emptyList()
         }
         
+        restoreCloudStreamAutomaticSearch()
         val enabledScraperList = scrapersInRunOrder(
             enabledScrapers.first().filter { it.supportsType(mediaType) },
             priorityBingeGroup
@@ -856,6 +908,7 @@ class PluginManager @Inject constructor(
         priorityBingeGroup: String? = null,
         preferredPluginOnly: Boolean = false
     ): Flow<Pair<ScraperInfo, List<LocalScraperResult>>> = channelFlow {
+        restoreCloudStreamAutomaticSearch()
         val enabledList = enabledScrapers.first().filter { it.supportsType(mediaType) }
         
         if (enabledList.isEmpty() || !dataStore.pluginsEnabled.first()) {
@@ -874,7 +927,9 @@ class PluginManager @Inject constructor(
             Log.d(TAG, "Trying preferred plugin first: ${preferred.name}")
             preloadDexExtractors(listOf(preferred))
             val results = try {
-                executeScraperWithSingleFlight(preferred, tmdbId, mediaType, season, episode)
+                executeScraperWithSingleFlight(preferred, tmdbId, mediaType, season, episode) { partial ->
+                    if (partial.isNotEmpty()) trySend(preferred to partial)
+                }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
@@ -899,22 +954,34 @@ class PluginManager @Inject constructor(
             send(scraper to results)
         })
         if (dex.isNotEmpty()) {
-            preloadDexExtractors(dex)
-            launchPluginScrapers(
-                dex, tmdbId, mediaType, season, episode,
-                onPartial = { scraper, results -> trySend(scraper to results); Unit },
-                onResult = { scraper, results -> send(scraper to results) }
-            )
+            val identity = async(Dispatchers.IO) { externalExtensionRunner.warmIdentity(tmdbId, mediaType) }
+            val preloadAt = android.os.SystemClock.elapsedRealtime()
+            try {
+                preloadDexExtractors(dex)
+                Log.d(TAG, "DEX preload ${android.os.SystemClock.elapsedRealtime() - preloadAt}ms")
+                // Metadata is a priority hint only; never drop general compatible providers.
+                val route = cloudStreamRoute(mediaType, externalExtensionRunner.cachedIdentity(tmdbId, mediaType)
+                    ?: withTimeoutOrNull(250L) { identity.await() })
+                val ordered = cloudStreamPriorityOrder(dex) {
+                    cloudStreamSpecialist(route, it.name, it.description, externalExtensionRunner.providerProfile(it.id))
+                }
+                launchPluginScrapers(
+                    ordered, tmdbId, mediaType, season, episode,
+                    onPartial = { scraper, results -> trySend(scraper to results); Unit },
+                    onResult = { scraper, results -> send(scraper to results) }
+                ).joinAll()
+            } finally {
+                identity.cancel()
+            }
         }
     }
 
     private suspend fun preloadDexExtractors(scrapers: List<ScraperInfo>) {
         if (scrapers.none { it.type == RepositoryType.EXTERNAL_DEX }) return
-        val allDexIds = this.scrapers.first()
-            .filter { it.type == RepositoryType.EXTERNAL_DEX }
-            .map { it.id }
+        val allDexIds = (scrapers.map { it.id } + this.scrapers.first()
+            .filter { it.type == RepositoryType.EXTERNAL_DEX }.map { it.id }).distinct()
         if (allDexIds.isEmpty()) return
-        withContext(Dispatchers.IO) {
+        withContext(pluginDispatcher) {
             externalExtensionLoader.ensureExtractorsLoaded(allDexIds)
         }
     }
@@ -927,8 +994,8 @@ class PluginManager @Inject constructor(
         episode: Int?,
         onPartial: (ScraperInfo, List<LocalScraperResult>) -> Unit = { _, _ -> },
         onResult: suspend (ScraperInfo, List<LocalScraperResult>) -> Unit
-    ) {
-        scrapers.forEach { scraper ->
+    ): List<kotlinx.coroutines.Job> {
+        return scrapers.map { scraper ->
             launch(scraperOrchestrationDispatcher) {
                 try {
                     val results = executeScraperWithSingleFlight(scraper, tmdbId, mediaType, season, episode) {
@@ -953,16 +1020,26 @@ class PluginManager @Inject constructor(
         mediaType: String,
         season: Int?,
         episode: Int?,
+        retryCancelledOwner: Boolean = true,
         onPartial: (List<LocalScraperResult>) -> Unit = {}
     ): List<LocalScraperResult> {
         val cacheKey = "${scraper.id}:$tmdbId:$mediaType:$season:$episode"
         
         return coroutineScope {
-            val candidate = async(start = CoroutineStart.LAZY) {
+            val partials = CloudStreamPartialReplay<List<LocalScraperResult>>()
+            val queuedAt = android.os.SystemClock.elapsedRealtime()
+            val result = async(start = CoroutineStart.LAZY) {
                 if (scraper.type == RepositoryType.EXTERNAL_DEX) {
                     externalDexSlots.withPermit {
                         scraperSemaphore.withPermit {
-                            executeExternalDexScraper(scraper, tmdbId, mediaType, season, episode, onPartial)
+                            Log.d(TAG, "DEX queue ${scraper.name}: ${android.os.SystemClock.elapsedRealtime() - queuedAt}ms")
+                            val firstPartial = java.util.concurrent.atomic.AtomicBoolean(false)
+                            executeExternalDexScraper(scraper, tmdbId, mediaType, season, episode) { snapshot ->
+                                if (firstPartial.compareAndSet(false, true)) {
+                                    Log.d(TAG, "DEX first partial ${scraper.name}: ${android.os.SystemClock.elapsedRealtime() - queuedAt}ms")
+                                }
+                                partials.publish(snapshot)
+                            }
                         }
                     }
                 } else {
@@ -971,20 +1048,29 @@ class PluginManager @Inject constructor(
                     }
                 }
             }
+            val candidate = ScraperFlight(result, partials)
             val existing = inFlightScrapers.putIfAbsent(cacheKey, candidate)
             val shared = existing ?: candidate
-            if (existing != null) candidate.cancel()
+            if (existing != null) result.cancel()
+            // Reuse the same request, but replay and forward its partial results to
+            // the foreground collector even if a prefetch started it first.
+            val unsubscribe = if (scraper.type == RepositoryType.EXTERNAL_DEX)
+                shared.partials.subscribe(onPartial) else null
             try {
-                shared.await()
+                shared.result.await()
             } catch (e: CancellationException) {
                 // Respect cancellation from our caller. A different search that
                 // owned the shared request may have been cancelled independently.
                 currentCoroutineContext().ensureActive()
-                emptyList()
+                if (existing != null && retryCancelledOwner) {
+                    inFlightScrapers.remove(cacheKey, existing)
+                    executeScraperWithSingleFlight(scraper, tmdbId, mediaType, season, episode, false, onPartial)
+                } else emptyList()
             } catch (e: Exception) {
                 Log.e(TAG, "Scraper ${scraper.name} failed: ${e.message}")
                 emptyList()
             } finally {
+                unsubscribe?.invoke()
                 if (existing == null) inFlightScrapers.remove(cacheKey, candidate)
             }
         }

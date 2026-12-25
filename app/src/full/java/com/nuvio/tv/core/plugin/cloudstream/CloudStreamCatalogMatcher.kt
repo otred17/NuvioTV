@@ -8,7 +8,9 @@ internal data class CloudStreamCatalog(
     val titles: List<String>,
     val year: Int?,
     val seasons: List<CloudStreamSeason>,
-    val originalLanguage: String? = null
+    val originalLanguage: String? = null,
+    val genreIds: Set<Int> = emptySet(),
+    val originCountries: Set<String> = emptySet()
 )
 internal data class CloudStreamScope(val season: Int? = null, val part: Int? = null)
 internal data class CloudStreamTitleMatch(val scope: CloudStreamScope, val score: Int)

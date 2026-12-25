@@ -231,6 +231,7 @@ class StreamRepositoryImpl @Inject constructor(
         while (true) {
             val profileId = profileManager.activeProfileId.value
             val addons = addonRepository.getInstalledAddons().first().enabledAddons()
+            pluginManager.restoreCloudStreamAutomaticSearch()
             val pluginsEnabled = pluginManager.pluginsEnabled.first()
             val enabledScrapers = if (pluginsEnabled) pluginManager.enabledScrapers.first() else emptyList()
             val groupPluginsByRepository = pluginsEnabled && pluginManager.groupStreamsByRepository.first()
@@ -413,7 +414,11 @@ class StreamRepositoryImpl @Inject constructor(
                     try {
                         if (!hasCompatiblePlugins) return@launch
 
-                        val tmdbId = tmdbService.ensureTmdbId(videoId, type)
+                        // An explicit TMDB content id from the selected item is
+                        // already authoritative; avoid an unnecessary IMDb conversion.
+                        val tmdbId = contentId?.takeIf { it.startsWith("tmdb:", ignoreCase = true) }
+                            ?.substringAfter(':')?.substringBefore(':')?.takeIf { it.toIntOrNull()?.let { n -> n > 0 } == true }
+                            ?: tmdbService.ensureTmdbId(videoId, type)
                         Log.d(TAG, "Video ID: $videoId -> TMDB ID: $tmdbId (type: $type)")
                         val pluginRequest = buildPluginRequest(tmdbId, type, videoId)
                             ?: return@launch

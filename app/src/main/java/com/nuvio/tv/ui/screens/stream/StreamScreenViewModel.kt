@@ -338,22 +338,7 @@ class StreamScreenViewModel @Inject constructor(
             }
         }
         loadMissingMetaDetailsIfNeeded()
-        viewModelScope.launch {
-            pluginManager.scrapers.collect { list ->
-                val animeKeywords = listOf("ani", "anime", "wit", "okanime", "all-wish", "anizone", "anikoto")
-                val items = list
-                    .map { PluginToggleItem(id = it.id, name = it.name, enabled = it.enabled) }
-                    .sortedByDescending { item ->
-                        val lower = item.name.lowercase()
-                        when {
-                            item.enabled -> 2
-                            animeKeywords.any { lower.contains(it) } -> 1
-                            else -> 0
-                        }
-                    }
-                updateUiStateIfChanged { it.copy(pluginToggles = items) }
-            }
-        }
+        // Restore the original automatic stream picker: no persistent enable/disable chips.
         loadStreams()
     }
 
@@ -364,12 +349,7 @@ class StreamScreenViewModel @Inject constructor(
     fun onEvent(event: StreamScreenEvent) {
         when (event) {
             is StreamScreenEvent.OnAddonFilterSelected -> filterByAddon(event.addonName)
-            is StreamScreenEvent.OnTogglePlugin -> {
-                viewModelScope.launch {
-                    pluginManager.toggleScraper(event.scraperId, event.enabled)
-                    loadStreams(forceRefresh = true)
-                }
-            }
+            is StreamScreenEvent.OnTogglePlugin -> Unit // Legacy manual-search event, no longer used.
             is StreamScreenEvent.OnStreamSelected -> {
                 usenetSelectionStarted = true
                 cancelStreamsLoad()

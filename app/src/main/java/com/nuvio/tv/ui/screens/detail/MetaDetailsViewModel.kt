@@ -142,6 +142,7 @@ class MetaDetailsViewModel @Inject constructor(
     val posterOptions: com.nuvio.tv.ui.components.posteroptions.PosterOptionsController,
     private val simklSyncRepository: com.nuvio.tv.data.simkl.SimklSyncRepository,
     private val simklTrackingHistoryWriter: com.nuvio.tv.data.simkl.SimklTrackingHistoryWriter,
+    private val pluginManager: com.nuvio.tv.core.plugin.PluginManager,
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
     private val itemId: String = savedStateHandle["itemId"] ?: ""
@@ -1151,6 +1152,24 @@ class MetaDetailsViewModel @Inject constructor(
         )
 
         val contentId = _effectiveContentId.value
+
+        // Title identity is small and shared with the stream search. Warm it
+        // while the user is reading details, never start speculative link scraping.
+        if (!isServerItem) viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            try {
+                pluginManager.restoreCloudStreamAutomaticSearch()
+                if (pluginManager.enabledScrapers.first().any { it.type == com.nuvio.tv.domain.model.RepositoryType.EXTERNAL_DEX }) {
+                    val lookupType = resolveTmdbContentType(enriched).toApiString()
+                    val tmdbId = tmdbService.ensureTmdbId(enriched.id, lookupType, fallbackImdbId = enriched.imdbId)
+                        ?: tmdbService.ensureTmdbId(itemId, lookupType, fallbackImdbId = enriched.imdbId)
+                    if (!tmdbId.isNullOrBlank()) pluginManager.warmCloudStreamForTitle(tmdbId, lookupType)
+                }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Log.d(TAG, "CloudStream identity warmup unavailable")
+            }
+        }
 
         // Ratings don't depend on watch progress, so start them before the remote
         // progress wait below, which can take long or never finish if the sync keeps failing.

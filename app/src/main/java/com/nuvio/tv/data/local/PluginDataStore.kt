@@ -8,6 +8,7 @@ import com.nuvio.tv.core.plugin.PluginProviderPlayStat
 import com.nuvio.tv.core.plugin.pluginProviderPlayStats
 import com.nuvio.tv.core.profile.ProfileManager
 import com.nuvio.tv.domain.model.PluginRepository
+import com.nuvio.tv.domain.model.RepositoryType
 import com.nuvio.tv.domain.model.ScraperInfo
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.Types
@@ -81,6 +82,7 @@ class PluginDataStore @Inject constructor(
     private val groupStreamsByRepositoryKey = booleanPreferencesKey(GROUP_STREAMS_BY_REPOSITORY)
     private val pluginProviderPlaysKey = stringPreferencesKey("plugin_provider_plays")
     private val scraperSettingsKey = stringPreferencesKey("scraper_settings")
+    private val automaticCloudStreamRestoredKey = booleanPreferencesKey("cloudstream_automatic_restore_v1")
     private val pluginProviderPlaysAdapter = moshi.adapter<List<String>>(
         Types.newParameterizedType(List::class.java, String::class.java)
     )
@@ -171,6 +173,25 @@ class PluginDataStore @Inject constructor(
         val json = moshi.adapter<List<ScraperInfo>>(scraperListType).toJson(scrapers)
         store().edit { prefs ->
             prefs[scrapersKey] = json
+        }
+    }
+
+    /** The stream-screen chips previously persisted every click as a global
+     * disable. Restore automatic DEX searching once, without touching JS,
+     * disabled repositories, manifest-disabled extensions or the global switch. */
+    suspend fun restoreCloudStreamAutomaticSearch() {
+        val target = store()
+        if (target.data.first()[automaticCloudStreamRestoredKey] == true) return
+        target.edit { prefs ->
+            if (prefs[automaticCloudStreamRestoredKey] == true || prefs[pluginsEnabledKey] == false) return@edit
+            val repoJson = prefs[repositoriesKey] ?: return@edit
+            val scraperJson = prefs[scrapersKey] ?: return@edit
+            val repos = runCatching { moshi.adapter<List<PluginRepository>>(repoListType).fromJson(repoJson) }.getOrNull() ?: return@edit
+            val rows = runCatching { moshi.adapter<List<ScraperInfo>>(scraperListType).fromJson(scraperJson) }.getOrNull() ?: return@edit
+            if (rows.none { it.type == RepositoryType.EXTERNAL_DEX }) return@edit
+            val restored = restoreAutomaticCloudStreamRows(rows, repos)
+            if (rows != restored) prefs[scrapersKey] = moshi.adapter<List<ScraperInfo>>(scraperListType).toJson(restored)
+            prefs[automaticCloudStreamRestoredKey] = true
         }
     }
 
@@ -308,5 +329,14 @@ class PluginDataStore @Inject constructor(
         } catch (_: Exception) {
             emptyList()
         }
+    }
+}
+
+/** The migration is deliberately scoped to eligible installed DEX rows. */
+internal fun restoreAutomaticCloudStreamRows(rows: List<ScraperInfo>, repositories: List<PluginRepository>): List<ScraperInfo> {
+    val enabledRepos = repositories.filter { it.enabled }.mapTo(hashSetOf()) { it.id }
+    return rows.map { row ->
+        if (row.type == RepositoryType.EXTERNAL_DEX && row.manifestEnabled && row.repositoryId in enabledRepos)
+            row.copy(enabled = true) else row
     }
 }

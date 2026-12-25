@@ -23,6 +23,11 @@ import com.nuvio.tv.core.plugin.TestDiagnostics
 import com.nuvio.tv.domain.model.LocalScraperResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
@@ -53,6 +58,13 @@ class ExternalExtensionRunner @Inject constructor(
     private val extractorRegistry: ExternalExtractorRegistry,
     private val identityLookup: CloudStreamIdentityLookup
 ) {
+    internal suspend fun warmIdentity(id: String, type: String): CloudStreamCatalog? = identityLookup.get(id, type)
+    internal fun cachedIdentity(id: String, type: String): CloudStreamCatalog? = identityLookup.cached(id, type)
+    internal fun providerProfile(id: String): CloudStreamProviderProfile? = extensionLoader.cachedApi(id)?.let { api ->
+        CloudStreamProviderProfile(runCatching { api.supportedTypes.map { it.name }.toSet() }.getOrDefault(emptySet()),
+            runCatching { api.lang }.getOrNull())
+    }
+
     suspend fun execute(
         scraperId: String,
         tmdbId: String,
@@ -192,11 +204,11 @@ class ExternalExtensionRunner @Inject constructor(
         season: Int?,
         episode: Int?,
         onPartial: (List<LocalScraperResult>) -> Unit
-    ): List<LocalScraperResult> {
-        val tmdbIdInt = tmdbId.toIntOrNull()?.takeIf { it > 0 } ?: return emptyList()
+    ): List<LocalScraperResult> = coroutineScope {
+        val tmdbIdInt = tmdbId.toIntOrNull()?.takeIf { it > 0 } ?: return@coroutineScope emptyList()
         val isMovie = mediaType.lowercase() == "movie"
         val identity = if (!isMovie && (season == null || season > 1))
-            identityLookup.get(tmdbId, mediaType) else null
+            async(Dispatchers.IO) { identityLookup.get(tmdbId, mediaType) } else null
         val type = if (isMovie) "movie" else "tv"
 
         // Construct the JSON that TmdbProvider extensions expect in load()
@@ -219,10 +231,10 @@ class ExternalExtensionRunner @Inject constructor(
 
         if (loadResponse != null) {
             Log.d(TAG, "TmdbProvider ${api.name}: loaded ${loadResponse.javaClass.simpleName}")
-            val data = extractData(loadResponse, mediaType, season, episode, identity?.seasons.orEmpty())
+            val data = extractData(loadResponse, mediaType, season, episode, identity?.await()?.seasons.orEmpty())
             if (data != null) {
                 Log.d(TAG, "TmdbProvider ${api.name}: loadLinks data=${data.take(200)}")
-                return executeTmdbLoadLinks(api, data, onPartial)
+                return@coroutineScope executeTmdbLoadLinks(api, data, onPartial)
             }
             Log.w(TAG, "TmdbProvider ${api.name}: no data for S${season}E${episode}")
         }
@@ -244,15 +256,15 @@ class ExternalExtensionRunner @Inject constructor(
         } catch (e: Error) { null }
 
         if (fallbackResponse != null) {
-            val data = extractData(fallbackResponse, mediaType, season, episode, identity?.seasons.orEmpty())
+            val data = extractData(fallbackResponse, mediaType, season, episode, identity?.await()?.seasons.orEmpty())
             if (data != null) {
                 Log.d(TAG, "TmdbProvider ${api.name}: fallback loadLinks data=${data.take(200)}")
-                return executeTmdbLoadLinks(api, data, onPartial)
+                return@coroutineScope executeTmdbLoadLinks(api, data, onPartial)
             }
         }
 
         Log.w(TAG, "TmdbProvider ${api.name}: both load() paths failed")
-        return emptyList()
+        emptyList()
     }
 
     private suspend fun executeTmdbLoadLinks(
@@ -264,6 +276,7 @@ class ExternalExtensionRunner @Inject constructor(
         val links = java.util.Collections.synchronizedList(mutableListOf<ExtractorLink>())
         val subtitles = java.util.Collections.synchronizedList(mutableListOf<SubtitleFile>())
         val acceptingLinks = java.util.concurrent.atomic.AtomicBoolean(true)
+        val partialState = CloudStreamPartialGate()
 
         // Wrap loadLinks in withTimeoutOrNull so the timeout cancels only this block
         // (returning null locally) rather than propagating cancellation out and
@@ -281,7 +294,7 @@ class ExternalExtensionRunner @Inject constructor(
                                     subtitles.none { it.url == file.url && it.lang == file.lang }) subtitles.add(file)
                             }
                         },
-                        callback = { link -> collectAndPublishLink(link, links, subtitles, acceptingLinks, api.name, onPartial) }
+                        callback = { link -> collectAndPublishLink(link, links, subtitles, acceptingLinks, api.name, onPartial, this, partialState) }
                     )
                     true
                 } catch (e: CancellationException) {
@@ -442,6 +455,7 @@ class ExternalExtensionRunner @Inject constructor(
         val links = java.util.Collections.synchronizedList(mutableListOf<ExtractorLink>())
         val subtitles = java.util.Collections.synchronizedList(mutableListOf<SubtitleFile>())
         val acceptingLinks = java.util.concurrent.atomic.AtomicBoolean(true)
+        val partialState = CloudStreamPartialGate()
 
         val success = try {
             withTimeoutOrNull(LOADLINKS_TIMEOUT_MS) {
@@ -455,7 +469,7 @@ class ExternalExtensionRunner @Inject constructor(
                                     subtitles.none { it.url == file.url && it.lang == file.lang }) subtitles.add(file)
                             }
                         },
-                        callback = { link -> collectAndPublishLink(link, links, subtitles, acceptingLinks, api.name, onPartial) }
+                        callback = { link -> collectAndPublishLink(link, links, subtitles, acceptingLinks, api.name, onPartial, this, partialState) }
                     )
                 } catch (e: CancellationException) {
                     throw e
@@ -574,31 +588,43 @@ class ExternalExtensionRunner @Inject constructor(
         return episodes.getOrNull(index)?.takeIf { it.data.isNotBlank() }
     }
 
-    /**
-     * Many CloudStream extractors invoke callbacks while other hosts are still
-     * resolving. Publish the first valid link only, then one final snapshot.
-     * This bounds UI churn and avoids repeatedly copying subtitle payloads.
-     */
+    /** First link is immediate; subsequent links are batched for at most 120ms.
+     * A trailing burst is flushed even when a provider hangs until its timeout. */
     private fun collectAndPublishLink(
         link: ExtractorLink,
         links: MutableList<ExtractorLink>,
         subtitles: MutableList<SubtitleFile>,
         acceptingLinks: java.util.concurrent.atomic.AtomicBoolean,
         provider: String,
-        onPartial: (List<LocalScraperResult>) -> Unit
+        onPartial: (List<LocalScraperResult>) -> Unit,
+        scope: CoroutineScope,
+        state: CloudStreamPartialGate
     ) {
         if (listOf(link).filterValid().isEmpty()) return
+        fun publish() {
+            if (!acceptingLinks.get() || links.size <= state.publishedCount) return
+            try {
+                val knownSubtitles = synchronized(subtitles) { subtitles.toList() }.toDomainSubtitles(provider)
+                onPartial(links.map { it.toLocalScraperResult(provider, knownSubtitles) })
+                state.markPublished(links.size)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (e: Exception) {
+                Log.w(TAG, "Partial link presentation failed: ${e.javaClass.simpleName}")
+            }
+        }
         synchronized(links) {
             if (!acceptingLinks.get() || links.size >= MAX_PROVIDER_LINKS || links.any { it.url == link.url }) return
             links.add(link)
-            if (links.size == 1) {
-                try {
-                    val knownSubtitles = synchronized(subtitles) { subtitles.toList() }.toDomainSubtitles(provider)
-                    onPartial(listOf(link.toLocalScraperResult(provider, knownSubtitles)))
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (e: Exception) {
-                    Log.w(TAG, "Early link presentation failed: ${e.javaClass.simpleName}")
+            if (state.immediate(links.size)) {
+                publish()
+            } else if (state.requestFlush()) {
+                scope.launch {
+                    delay(CLOUDSTREAM_PARTIAL_DELAY_MS)
+                    synchronized(links) {
+                        state.flushStarted()
+                        publish()
+                    }
                 }
             }
         }

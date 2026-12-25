@@ -306,7 +306,9 @@ data class CloudStreamIdentityResponse(
     @Json(name = "release_date") val releaseDate: String? = null,
     @Json(name = "seasons") val seasons: List<CloudStreamSeasonResponse>? = null,
     @Json(name = "alternative_titles") val alternativeTitles: TmdbAlternativeTitlesResponse? = null,
-    @Json(name = "translations") val translations: CloudStreamTranslations? = null
+    @Json(name = "translations") val translations: CloudStreamTranslations? = null,
+    @Json(name = "genres") val genres: List<TmdbGenre>? = null,
+    @Json(name = "origin_country") val originCountries: List<String>? = null
 )
 
 @JsonClass(generateAdapter = true)

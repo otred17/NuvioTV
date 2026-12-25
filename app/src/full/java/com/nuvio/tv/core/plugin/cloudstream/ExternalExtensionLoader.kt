@@ -289,6 +289,7 @@ class ExternalExtensionLoader @Inject constructor(
     /**
      * Load a .cs3 DEX file and return the MainAPI instance(s) registered by the plugin.
      */
+    @Synchronized
     fun loadExtension(scraperId: String): List<MainAPI> {
         // Check cache first
         apiCache[scraperId]?.let { return listOf(it) }
@@ -447,6 +448,8 @@ class ExternalExtensionLoader @Inject constructor(
     /**
      * Get a cached MainAPI for the given scraper ID, loading if necessary.
      */
+    internal fun cachedApi(scraperId: String): MainAPI? = apiCache[scraperId]
+
     fun getApi(scraperId: String): MainAPI? {
         return apiCache[scraperId] ?: run {
             val apis = loadExtension(scraperId)
@@ -642,6 +645,11 @@ class ExternalExtensionLoader @Inject constructor(
                     } catch (_: Exception) {
                     } catch (_: Error) {
                     }
+                    // Reuse the MainAPI created during the same plugin.load call.
+                    // The previous path loaded the plugin a second time and scanned
+                    // its DEX again on the first search.
+                    plugin.registeredMainAPIs.forEach { api -> apiCache["$scraperId:${api.name}"] = api }
+                    plugin.registeredMainAPIs.firstOrNull()?.let { apiCache[scraperId] = it }
                     if (plugin.registeredExtractorAPIs.isNotEmpty()) {
                         extractorRegistry.registerAll(plugin.registeredExtractorAPIs)
                         totalExtractors += plugin.registeredExtractorAPIs.size

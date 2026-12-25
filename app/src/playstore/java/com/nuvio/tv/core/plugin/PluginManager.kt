@@ -45,6 +45,9 @@ class PluginManager {
 
     suspend fun refreshAllRepositories() = Unit
 
+    suspend fun restoreCloudStreamAutomaticSearch() = Unit
+    suspend fun warmCloudStreamForTitle(id: String, mediaType: String) = Unit
+
     suspend fun toggleScraper(scraperId: String, enabled: Boolean) = Unit
 
     suspend fun toggleAllScrapersForRepo(repoId: String, enabled: Boolean) = Unit
