@@ -6,6 +6,7 @@ import android.util.Log
 import com.nuvio.tv.core.network.NetworkResult
 import com.nuvio.tv.core.mal.MalCatalogService
 import com.nuvio.tv.core.mal.isMalCatalog
+import com.nuvio.tv.core.mal.isAnimeFallbackCatalog
 import com.nuvio.tv.core.network.safeApiCall
 import com.nuvio.tv.core.poster.withCustomPosterUrls
 import com.nuvio.tv.core.profile.ProfileManager
@@ -137,7 +138,8 @@ class CatalogRepositoryImpl(
         posterScreen: com.nuvio.tv.core.poster.CustomPosterScreen,
         profileId: Int?
     ) {
-        if (ServerCatalog.isServerAddon(addonBaseUrl) || isMalCatalog(addonId, addonBaseUrl)) return
+        if (ServerCatalog.isServerAddon(addonBaseUrl) || isMalCatalog(addonId, addonBaseUrl) ||
+            isAnimeFallbackCatalog(addonId, addonBaseUrl)) return
         val currentActiveProfileId = activeProfileIdFlow?.value
         val targetProfileId = profileId ?: currentActiveProfileId ?: 1
         if (profileId != null && currentActiveProfileId != null && currentActiveProfileId != profileId) {
@@ -234,6 +236,12 @@ class CatalogRepositoryImpl(
         bypassPrefetch: Boolean
     ): Flow<NetworkResult<CatalogRow>> = flow {
         emit(NetworkResult.Loading)
+
+        if (isAnimeFallbackCatalog(addonId, addonBaseUrl)) {
+            emit(malCatalogService?.fallbackCatalog(catalogId, catalogName, type, skip, extraArgs)
+                ?: NetworkResult.Error(context.getString(com.nuvio.tv.R.string.mal_unavailable)))
+            return@flow
+        }
 
         if (isMalCatalog(addonId, addonBaseUrl)) {
             val result = malCatalogService?.catalog(catalogId, catalogName, type, skip, extraArgs)

@@ -76,7 +76,12 @@ data class MalSettings(
 }
 
 internal const val MAL_ADDON_ID = "filmr.myanimelist.catalog"
-internal const val MAL_ADDON_BASE = "https://api.myanimelist.net/v2"
+internal const val MAL_API_BASE = "https://api.myanimelist.net/v2"
+internal const val MAL_ADDON_BASE = "filmr://catalog/myanimelist"
+internal const val MAL_FALLBACK_ID = "filmr.anime.tmdb.fallback"
+internal const val MAL_FALLBACK_BASE = "filmr://catalog/tmdb-anime"
+internal const val MAL_FALLBACK_SERIES = "tmdb_anime_series_fallback"
+internal const val MAL_FALLBACK_MOVIES = "tmdb_anime_movies_fallback"
 internal const val MAL_PAGE_SIZE = 12
 internal const val MAL_TOP_SERIES = "mal_top_series"
 internal const val MAL_AIRING = "mal_airing"
@@ -86,6 +91,12 @@ internal const val MAL_SEARCH_MOVIES = "mal_search_movies"
 
 internal fun isMalCatalog(addonId: String, baseUrl: String): Boolean =
     addonId == MAL_ADDON_ID && baseUrl == MAL_ADDON_BASE
+
+internal fun isAnimeFallbackCatalog(addonId: String, baseUrl: String): Boolean =
+    addonId == MAL_FALLBACK_ID && baseUrl == MAL_FALLBACK_BASE
+
+internal fun isVirtualAnimeCatalogBase(baseUrl: String): Boolean =
+    baseUrl.trimEnd('/') == MAL_ADDON_BASE || baseUrl.trimEnd('/') == MAL_FALLBACK_BASE
 
 /** Virtual catalogs are local only; they do not register an installed scraper or meta provider. */
 internal fun malCatalogAddon(
@@ -120,5 +131,27 @@ internal fun malCatalogAddon(
         types = listOf(ContentType.SERIES, ContentType.MOVIE),
         resources = emptyList(),
         configVersion = settings.revision
+    )
+}
+
+/** Explicitly labeled interim TMDB-only rows until the user configures their official MAL Client ID. */
+internal fun malFallbackAddon(settings: MalSettings, name: String, seriesName: String, moviesName: String): Addon? {
+    if (!settings.enabled || settings.clientId.isNotBlank()) return null
+    val catalogs = buildList {
+        if (settings.topSeries) add(CatalogDescriptor(
+            type = ContentType.SERIES, id = MAL_FALLBACK_SERIES, name = seriesName,
+            extra = listOf(CatalogExtra("skip")), pageSize = 20, showInHome = true, hasExplicitShowInHome = true
+        ))
+        if (settings.movies) add(CatalogDescriptor(
+            type = ContentType.MOVIE, id = MAL_FALLBACK_MOVIES, name = moviesName,
+            extra = listOf(CatalogExtra("skip")), pageSize = 20, showInHome = true, hasExplicitShowInHome = true
+        ))
+    }
+    if (catalogs.isEmpty()) return null
+    return Addon(
+        id = MAL_FALLBACK_ID, name = name, version = "1",
+        description = null, logo = null, baseUrl = MAL_FALLBACK_BASE,
+        catalogs = catalogs, types = listOf(ContentType.SERIES, ContentType.MOVIE),
+        resources = emptyList(), configVersion = settings.revision
     )
 }

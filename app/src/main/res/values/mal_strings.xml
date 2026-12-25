@@ -23,4 +23,9 @@
     <string name="mal_synopsis">Anime synopsis</string>
     <string name="mal_synopsis_subtitle">Show Arabic TMDB synopses on anime catalog cards when available</string>
     <string name="mal_tmdb_subtitle">Movies and series; anime catalogs use MyAnimeList when configured</string>
+    <string name="mal_fallback_source">TMDB anime (temporary)</string>
+    <string name="mal_fallback_series">Anime series · TMDB (temporary)</string>
+    <string name="mal_fallback_movies">Anime movies · TMDB (temporary)</string>
+    <string name="mal_fallback_row">Show an interim TMDB anime row until MyAnimeList is configured</string>
+    <string name="mal_anime_genre">Anime</string>
 </resources>

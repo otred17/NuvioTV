@@ -1,7 +1,7 @@
 package com.nuvio.tv.core.mal
 
 import android.content.Context
-import com.nuvio.tv.BuildConfig
+import com.nuvio.tv.core.tmdb.TmdbService
 import com.nuvio.tv.R
 import com.nuvio.tv.core.network.NetworkResult
 import com.nuvio.tv.data.local.MalSettingsDataStore
@@ -35,11 +35,12 @@ class MalCatalogService @Inject constructor(
     @ApplicationContext private val context: Context,
     private val settingsStore: MalSettingsDataStore,
     private val tmdbApi: TmdbApi,
+    private val tmdbService: TmdbService,
     @Named("tmdb") tmdbRetrofit: Retrofit,
     moshi: Moshi
 ) {
     private val malApi = Retrofit.Builder()
-        .baseUrl(MAL_ADDON_BASE + "/")
+        .baseUrl(MAL_API_BASE + "/")
         // Client ID is sent only to the official HTTPS host; never follow redirects.
         .client(OkHttpClient.Builder()
             .connectTimeout(6, TimeUnit.SECONDS)
@@ -66,13 +67,18 @@ class MalCatalogService @Inject constructor(
     suspend fun activeAddon(): Addon? = addonFor(settingsStore.snapshot())
 
     fun addonFor(settings: MalSettings): Addon? =
-        if (settings.profileId != settingsStore.activeProfileId()) null else malCatalogAddon(
-            settings,
-            context.getString(R.string.mal_top_series),
-            context.getString(R.string.mal_airing),
-            context.getString(R.string.mal_movies),
-            context.getString(R.string.mal_search_series),
-            context.getString(R.string.mal_search_movies)
+        if (settings.profileId != settingsStore.activeProfileId()) null else (
+            malCatalogAddon(
+                settings,
+                context.getString(R.string.mal_top_series),
+                context.getString(R.string.mal_airing),
+                context.getString(R.string.mal_movies),
+                context.getString(R.string.mal_search_series),
+                context.getString(R.string.mal_search_movies)
+            ) ?: malFallbackAddon(
+                settings, context.getString(R.string.mal_fallback_source),
+                context.getString(R.string.mal_fallback_series), context.getString(R.string.mal_fallback_movies)
+            )
         )
 
     suspend fun validateClientId(raw: String): Boolean {
@@ -190,6 +196,76 @@ class MalCatalogService @Inject constructor(
         }
     }
 
+    /** No MAL data is claimed in this interim mode. Use TMDB's targeted discovery API. */
+    suspend fun fallbackCatalog(
+        catalogId: String, catalogName: String, type: String, skip: Int, extraArgs: Map<String, String>
+    ): NetworkResult<CatalogRow> {
+        val settings = settingsStore.snapshot()
+        val movie = catalogId == MAL_FALLBACK_MOVIES
+        if (!settings.enabled || settings.clientId.isNotBlank() ||
+            catalogId !in setOf(MAL_FALLBACK_SERIES, MAL_FALLBACK_MOVIES) ||
+            type != (if (movie) "movie" else "series") ||
+            (movie && !settings.movies) || (!movie && !settings.topSeries)
+        ) return NetworkResult.Error(context.getString(R.string.mal_missing_client))
+
+        val key = tmdbService.apiKey().takeIf { it.isNotBlank() }
+            ?: return NetworkResult.Error(context.getString(R.string.mal_unavailable))
+        val offset = skip.coerceIn(0, 10000)
+        val page = offset / 20 + 1
+        return try {
+            val response = mapRequests.withPermit {
+                // Only animation with Japanese original language: no ordinary animation/live action.
+                if (movie) tmdbApi.discoverMovies(
+                    key, language = "ar-SA", page = page, sortBy = "popularity.desc",
+                    withGenres = "16", withOriginalLanguage = "ja"
+                ) else tmdbApi.discoverTv(
+                    key, language = "ar-SA", page = page, sortBy = "popularity.desc",
+                    withGenres = "16", withOriginalLanguage = "ja"
+                )
+            }
+            val body = response.body()
+            if (!response.isSuccessful || body == null) {
+                return NetworkResult.Error(context.getString(R.string.mal_unavailable), response.code())
+            }
+            val entries = body.results.orEmpty()
+            val contentType = if (movie) ContentType.MOVIE else ContentType.SERIES
+            val items = entries.mapNotNull { item ->
+                if (item.id <= 0) return@mapNotNull null
+                val title = (if (movie) item.title else item.name)?.takeIf(String::isNotBlank)
+                    ?: (if (movie) item.originalTitle else item.originalName)?.takeIf(String::isNotBlank)
+                    ?: return@mapNotNull null
+                val poster = image(item.posterPath, "w500") ?: image(item.backdropPath, "w780")
+                    ?: return@mapNotNull null
+                MetaPreview(
+                    id = "tmdb:" + item.id, type = contentType, name = title,
+                    poster = poster, posterShape = PosterShape.POSTER,
+                    background = image(item.backdropPath, "w1280"), logo = null,
+                    description = item.overview?.takeIf { settings.synopsis && it.isNotBlank() },
+                    releaseInfo = (if (movie) item.releaseDate else item.firstAirDate)?.take(4),
+                    imdbRating = null, genres = listOf(context.getString(R.string.mal_anime_genre)),
+                    language = "ja", country = "JP"
+                )
+            }.distinctBy { it.id }
+            val current = settingsStore.snapshot()
+            if (current.profileId != settings.profileId || current.revision != settings.revision) {
+                return NetworkResult.Error(context.getString(R.string.mal_unavailable))
+            }
+            // Deliberately do not mark MAL working or remove items from any existing TMDB row.
+            NetworkResult.Success(CatalogRow(
+                addonId = MAL_FALLBACK_ID, addonName = context.getString(R.string.mal_fallback_source),
+                addonBaseUrl = MAL_FALLBACK_BASE, catalogId = catalogId, catalogName = catalogName,
+                type = contentType, rawType = type, items = items,
+                hasMore = entries.isNotEmpty() && page < (body.totalPages ?: page),
+                supportsSkip = true, currentPage = page - 1, skipStep = 20,
+                nextSkip = page * 20, extraArgs = extraArgs
+            ))
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            NetworkResult.Error(context.getString(R.string.mal_unavailable))
+        }
+    }
+
     private fun row(
         catalogId: String, catalogName: String, type: String, offset: Int, nextOffset: Int,
         items: List<MetaPreview>, hasMore: Boolean, extraArgs: Map<String, String>
@@ -204,7 +280,7 @@ class MalCatalogService @Inject constructor(
     private suspend fun resolve(node: MalAnimeNode): Mapping? {
         val now = System.currentTimeMillis()
         mappings[node.id]?.takeIf { it.expiresAt > now }?.let { return it.mapping }
-        val key = BuildConfig.TMDB_API_KEY.takeIf { it.isNotBlank() } ?: return null
+        val key = tmdbService.apiKey().takeIf { it.isNotBlank() } ?: return null
         val movie = node.mediaType == "movie"
         val kind = if (movie) "movie" else "tv"
         // English/original aliases only. Distinct results across queries must still be unambiguous.

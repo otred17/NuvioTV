@@ -63,7 +63,7 @@ class MalSettingsDataStore @Inject constructor(
         if (profile != activeProfileId()) return
         store(profile).edit { prefs ->
             prefs[clientId] = value
-            prefs[enabled] = value.isNotBlank()
+            if (value.isNotBlank()) prefs[enabled] = true
             prefs[revision] = (prefs[revision] ?: 0L) + 1L
         }
     }

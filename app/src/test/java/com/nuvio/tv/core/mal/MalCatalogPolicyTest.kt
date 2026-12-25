@@ -60,6 +60,14 @@ class MalCatalogPolicyTest {
         )
         assertNull(addon(MalSettings()))
         assertNull(addon(MalSettings(enabled = true)))
+        assertNull(malFallbackAddon(MalSettings(), "TMDB", "Series", "Movies"))
+        val fallback = malFallbackAddon(MalSettings(enabled = true), "TMDB", "Series", "Movies")!!
+        assertTrue(isAnimeFallbackCatalog(fallback.id, fallback.baseUrl))
+        assertFalse(isMalCatalog(fallback.id, fallback.baseUrl))
+        assertTrue(isVirtualAnimeCatalogBase(fallback.baseUrl))
+        assertTrue(isVirtualAnimeCatalogBase(MAL_ADDON_BASE))
+        assertFalse(isVirtualAnimeCatalogBase(MAL_API_BASE))
+        assertNull(malFallbackAddon(MalSettings(enabled = true, clientId = "configured"), "TMDB", "Series", "Movies"))
         val configured = addon(MalSettings(enabled = true, clientId = "user-supplied-id", airing = false))!!
         assertTrue(isMalCatalog(configured.id, configured.baseUrl))
         assertFalse(isMalCatalog("untrusted", configured.baseUrl))

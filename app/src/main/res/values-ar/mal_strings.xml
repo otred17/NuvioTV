@@ -23,4 +23,9 @@
     <string name="mal_synopsis">قصة الأنمي</string>
     <string name="mal_synopsis_subtitle">عرض قصة الأنمي العربية من TMDB في الكتالوج عند توفرها</string>
     <string name="mal_tmdb_subtitle">الأفلام والمسلسلات؛ كتالوج الأنمي مستقل عند تهيئة MyAnimeList</string>
+    <string name="mal_fallback_source">الأنمي مؤقتاً من TMDB</string>
+    <string name="mal_fallback_series">مسلسلات الأنمي - TMDB مؤقتاً</string>
+    <string name="mal_fallback_movies">أفلام الأنمي - TMDB مؤقتاً</string>
+    <string name="mal_fallback_row">إظهار صف الأنمي المؤقت من TMDB إلى حين ربط MyAnimeList</string>
+    <string name="mal_anime_genre">أنمي</string>
 </resources>

@@ -85,9 +85,9 @@ fun MalSettingsContent(
                     item(key = "mal_top_series") {
                         SettingsToggleRow(
                             title = stringResource(R.string.mal_top_series),
-                            subtitle = stringResource(R.string.mal_home_row),
+                            subtitle = stringResource(if (state.configured) R.string.mal_home_row else R.string.mal_fallback_row),
                             checked = state.topSeries,
-                            enabled = state.configured,
+                            enabled = state.enabled,
                             onToggle = { viewModel.toggle(Toggle.TOP, !state.topSeries) }
                         )
                     }
@@ -103,9 +103,9 @@ fun MalSettingsContent(
                     item(key = "mal_movies") {
                         SettingsToggleRow(
                             title = stringResource(R.string.mal_movies),
-                            subtitle = stringResource(R.string.mal_home_row),
+                            subtitle = stringResource(if (state.configured) R.string.mal_home_row else R.string.mal_fallback_row),
                             checked = state.movies,
-                            enabled = state.configured,
+                            enabled = state.enabled,
                             onToggle = { viewModel.toggle(Toggle.MOVIES, !state.movies) }
                         )
                     }
@@ -123,7 +123,7 @@ fun MalSettingsContent(
                             title = stringResource(R.string.mal_synopsis),
                             subtitle = stringResource(R.string.mal_synopsis_subtitle),
                             checked = state.synopsis,
-                            enabled = state.configured,
+                            enabled = state.enabled,
                             onToggle = { viewModel.toggle(Toggle.SYNOPSIS, !state.synopsis) }
                         )
                     }
