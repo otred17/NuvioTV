@@ -21,9 +21,10 @@ internal object OfficialTurkishSources {
                     if (match.exactShowTvUrl != null) R.string.official_turkish_exact
                     else R.string.official_turkish_select,
                     match.absolute
-                ), match.exactShowTvUrl ?: OfficialTurkishCatalog.SHOW_TV),
+                ) + "\n" + context.getString(R.string.official_turkish_showtv_availability), match.exactShowTvUrl ?: OfficialTurkishCatalog.SHOW_TV),
             source(context.getString(R.string.official_turkish_shahid), context.getString(R.string.official_turkish_shahid),
-                context.getString(R.string.official_turkish_shahid_detail), OfficialTurkishCatalog.SHAHID)
+                context.getString(R.string.official_turkish_shahid_detail) + "\n" +
+                    context.getString(R.string.official_turkish_shahid_availability), OfficialTurkishCatalog.SHAHID)
         )
     }
 }

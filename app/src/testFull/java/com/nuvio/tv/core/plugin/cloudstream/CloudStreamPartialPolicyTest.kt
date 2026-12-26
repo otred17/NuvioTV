@@ -88,4 +88,22 @@ class CloudStreamPartialPolicyTest {
         assertTrue(cloudStreamRouteCompatible(animation, setOf("AnimeMovie", "Movie")))
         assertTrue(cloudStreamRouteCompatible(cloudStreamRoute("tv", null), setOf("Anime")))
     }
+    @Test fun firstResultArrivesBeforeSyntheticProviderFinishes() {
+        val replay = CloudStreamPartialReplay<Int>()
+        val gate = CloudStreamPartialGate()
+        val start = System.nanoTime()
+        var first = 0L
+        val stop = replay.subscribe { if (first == 0L) first = System.nanoTime() }
+        try {
+            assertTrue(gate.immediate(1))
+            replay.publish(1)
+            gate.markPublished(1)
+            Thread.sleep(150) // Simulated remaining provider work, not network latency.
+            replay.publish(2)
+            val complete = System.nanoTime()
+            assertTrue(first in start..complete)
+            assertTrue(complete - first >= 100_000_000)
+            println("Synthetic replay: first=${(first-start)/1_000_000}ms, complete=${(complete-start)/1_000_000}ms")
+        } finally { stop() }
+    }
 }

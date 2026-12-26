@@ -168,9 +168,9 @@ internal object CloudStreamCatalogMatcher {
         val numbers = entries.mapNotNull { it.number }
         val flat = entries.all { it.season == null || it.season == 1 }
         val uniqueNumbers = numbers.size == entries.size && numbers.distinct().size == numbers.size
-        // A flat provider list longer than the complete verified broadcast catalog
-        // may use split episodes (e.g. a regional edit). Never guess its offset.
-        if (maxBroadcastEpisodes != null && flat && scope.season == null && (entries.size > maxBroadcastEpisodes || numbers.any { it > maxBroadcastEpisodes })) return null
+        // An oversized catalog can be a regional split edit even with explicit season tags.
+        // Never infer its episode coordinates from the original broadcast numbering.
+        if (maxBroadcastEpisodes != null && (entries.size > maxBroadcastEpisodes || numbers.any { it > maxBroadcastEpisodes })) return null
         val seasonCount = seasons.singleOrNull { it.number == targetSeason }?.count
         if (seasonCount != null && targetEpisode > seasonCount) return null
         // A reset-numbered later part is ambiguous; never map E1 of Part 2 to E1

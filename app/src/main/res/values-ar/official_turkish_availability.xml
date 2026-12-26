@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="official_turkish_showtv_availability">صفحة مشاهدة خارجية؛ قد يكون التشغيل مقيدًا حسب المنطقة. لم يتم التحقق من الصوت والترجمة والدقة.</string>
+    <string name="official_turkish_shahid_availability">يعرض المسلسل خيارات الصوت التركي والترجمة العربية، لكن توفر الحلقة والجودة يعتمدان على المزود والمنطقة. ترقيم الحلقات المجزأة يختلف عن البث الأصلي.</string>
+</resources>

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="official_turkish_showtv_availability">External watch page; playback may be region-restricted. Audio, captions and resolution are not verified.</string>
+    <string name="official_turkish_shahid_availability">The series lists Turkish audio and Arabic subtitles, but episode availability and quality depend on the provider and region. Its split episode numbering differs from the original broadcast.</string>
+</resources>
