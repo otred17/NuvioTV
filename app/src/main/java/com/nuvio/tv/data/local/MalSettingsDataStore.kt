@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.nuvio.tv.BuildConfig
 import com.nuvio.tv.core.mal.MalSettings
 import com.nuvio.tv.core.profile.ProfileManager
 import kotlinx.coroutines.CoroutineScope
@@ -40,8 +41,8 @@ class MalSettingsDataStore @Inject constructor(
 
     private fun decode(profile: Int, prefs: Preferences) = MalSettings(
         profileId = profile,
-        clientId = prefs[clientId].orEmpty(),
-        enabled = prefs[enabled] ?: false,
+        clientId = prefs[clientId]?.takeIf { it.isNotBlank() } ?: BuildConfig.MAL_CLIENT_ID,
+        enabled = prefs[enabled] ?: BuildConfig.MAL_CLIENT_ID.isNotBlank(),
         topSeries = prefs[top] ?: true,
         airing = prefs[airing] ?: true,
         movies = prefs[movies] ?: true,
@@ -52,7 +53,7 @@ class MalSettingsDataStore @Inject constructor(
 
     val settings: StateFlow<MalSettings> = profiles.activeProfileId.flatMapLatest { profile ->
         store(profile).data.map { decode(profile, it) }
-    }.stateIn(scope, SharingStarted.Eagerly, MalSettings(profileId = activeProfileId()))
+    }.stateIn(scope, SharingStarted.Eagerly, MalSettings(profileId = activeProfileId(), clientId = BuildConfig.MAL_CLIENT_ID, enabled = BuildConfig.MAL_CLIENT_ID.isNotBlank()))
 
     suspend fun snapshot(): MalSettings {
         val profile = activeProfileId()

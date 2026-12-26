@@ -12,6 +12,10 @@ import com.nuvio.tv.domain.model.CatalogRow
 import com.nuvio.tv.domain.model.ContentType
 import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.domain.model.PosterShape
+import com.nuvio.tv.domain.model.Meta
+import com.nuvio.tv.data.repository.SimklIdResolver
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.squareup.moshi.Moshi
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -36,6 +40,7 @@ class MalCatalogService @Inject constructor(
     private val settingsStore: MalSettingsDataStore,
     private val tmdbApi: TmdbApi,
     private val tmdbService: TmdbService,
+    private val simklResolver: SimklIdResolver,
     @Named("tmdb") tmdbRetrofit: Retrofit,
     moshi: Moshi
 ) {
@@ -53,7 +58,9 @@ class MalCatalogService @Inject constructor(
         .build().create(MalCatalogApi::class.java)
     private val tmdbSearchApi = tmdbRetrofit.create(MalTmdbSearchApi::class.java)
     private val malRequests = Semaphore(2)
-    private val mapRequests = Semaphore(3)
+    private val mapRequests = Semaphore(4)
+    private val aliasRequests = Semaphore(6)
+    private val discoveryRequests = Semaphore(2)
 
     private data class Mapping(val english: MalTmdbCandidate, val localized: TmdbDetailsResponse)
     private data class CachedMapping(val mapping: Mapping, val expiresAt: Long)
@@ -86,7 +93,7 @@ class MalCatalogService @Inject constructor(
             // Only a second page if exclusions leave a top-ten row short.
             for (attempt in 0 until (if (list.ranked) 2 else 1)) {
                 if (attempt > 0 && (!hasMore || discoveryPreviews(all, list).size >= 10)) break
-                val response = mapRequests.withPermit {
+                val response = discoveryRequests.withPermit {
                     if (list.ranked) tmdbApi.trendingToday(list.kind, key, "ar-SA", page)
                     else tmdbApi.officialCatalog(
                         list.kind, list.endpoint, key, "ar-SA", page,
@@ -130,7 +137,9 @@ class MalCatalogService @Inject constructor(
                 context.getString(R.string.mal_search_movies),
                 context.getString(R.string.mal_seasonal),
                 context.getString(R.string.mal_popular),
-                context.getString(R.string.mal_favorite)
+                context.getString(R.string.mal_favorite),
+                context.getString(R.string.mal_seasonal_top_series),
+                context.getString(R.string.mal_seasonal_top_movies)
             ) ?: malFallbackAddon(
                 settings, context.getString(R.string.mal_fallback_source),
                 context.getString(R.string.mal_fallback_series), context.getString(R.string.mal_fallback_movies)
@@ -175,16 +184,17 @@ class MalCatalogService @Inject constructor(
         if (!settings.configured || settings.profileId != settingsStore.activeProfileId()) {
             return NetworkResult.Error(context.getString(R.string.mal_missing_client))
         }
-        val movie = catalogId == MAL_MOVIES || catalogId == MAL_SEARCH_MOVIES
+        val ranked = isRankedMalCatalog(catalogId)
+        val movie = catalogId == MAL_MOVIES || catalogId == MAL_SEARCH_MOVIES || catalogId == MAL_SEASONAL_TOP_MOVIES
         val expectedType = if (movie) "movie" else "series"
-        if (type != expectedType || catalogId !in setOf(MAL_TOP_SERIES, MAL_AIRING, MAL_MOVIES, MAL_SEASONAL, MAL_POPULAR, MAL_FAVORITE, MAL_SEARCH_SERIES, MAL_SEARCH_MOVIES)) {
+        if (type != expectedType || catalogId !in setOf(MAL_TOP_SERIES, MAL_AIRING, MAL_MOVIES, MAL_SEASONAL, MAL_POPULAR, MAL_FAVORITE, MAL_SEARCH_SERIES, MAL_SEARCH_MOVIES, MAL_SEASONAL_TOP_SERIES, MAL_SEASONAL_TOP_MOVIES)) {
             return NetworkResult.Error(context.getString(R.string.mal_unavailable))
         }
         if (catalogId in setOf(MAL_TOP_SERIES, MAL_POPULAR, MAL_FAVORITE) && !settings.topSeries ||
-            catalogId in setOf(MAL_AIRING, MAL_SEASONAL) && !settings.airing || catalogId == MAL_MOVIES && !settings.movies) {
+            catalogId in setOf(MAL_AIRING, MAL_SEASONAL, MAL_SEASONAL_TOP_SERIES, MAL_SEASONAL_TOP_MOVIES) && !settings.airing || movie && !settings.movies && !catalogId.equals(MAL_SEARCH_MOVIES)) {
             return NetworkResult.Error(context.getString(R.string.mal_unavailable))
         }
-        val offset = skip.coerceIn(0, 10000)
+        val offset = if (ranked) 0 else skip.coerceIn(0, 10000)
         val search = catalogId == MAL_SEARCH_SERIES || catalogId == MAL_SEARCH_MOVIES
         val query = extraArgs["search"].orEmpty().trim().take(150)
         if (search && query.length < 2) {
@@ -196,10 +206,10 @@ class MalCatalogService @Inject constructor(
             var hasMore = false
             var mapped = emptyList<MetaPreview>()
             // At most two bounded pages when the first has no safely mapped titles.
-            for (attempt in 0..1) {
+            for (attempt in 0 until (if (ranked) 3 else 2)) {
                 val response = malRequests.withPermit {
                     if (search) malApi.search(settings.clientId, query, MAL_PAGE_SIZE, nextOffset)
-                    else if (catalogId == MAL_SEASONAL) {
+                    else if (catalogId == MAL_SEASONAL || ranked) {
                         // MAL's seasonal list is ranked by real list-user membership, not a fictional daily score.
                         val now = java.time.LocalDate.now(java.time.ZoneOffset.UTC)
                         val season = when (now.monthValue) {
@@ -208,7 +218,7 @@ class MalCatalogService @Inject constructor(
                             in 7..9 -> "summer"
                             else -> "fall"
                         }
-                        malApi.seasonal(settings.clientId, now.year, season, limit = MAL_PAGE_SIZE, offset = nextOffset)
+                        malApi.seasonal(settings.clientId, now.year, season, limit = if (ranked) 24 else MAL_PAGE_SIZE, offset = nextOffset)
                     } else malApi.ranking(settings.clientId, when (catalogId) {
                         MAL_AIRING -> "airing"
                         MAL_MOVIES -> "movie"
@@ -219,13 +229,14 @@ class MalCatalogService @Inject constructor(
                 }
                 val page = response.body()
                 if (!response.isSuccessful || page == null) {
+                    if (ranked && mapped.isNotEmpty()) break
                     if (available?.profile == settings.profileId) available = null
                     return NetworkResult.Error(context.getString(R.string.mal_unavailable), response.code())
                 }
                 // Only supported movies and episodic television; do not invent episode mappings for OVAs.
                 val nodes = page.data.map { it.node }
                     .filter { it.id > 0 && it.nsfw != "black" && it.mediaType == (if (movie) "movie" else "tv") }
-                mapped = coroutineScope {
+                val nextMapped = coroutineScope {
                     nodes.map { node ->
                         async {
                             mapRequests.withPermit {
@@ -242,9 +253,10 @@ class MalCatalogService @Inject constructor(
                         }
                     }.awaitAll().filterNotNull().distinctBy { it.id }
                 }
+                mapped = (mapped + nextMapped).distinctBy { it.id }.let { if (ranked) it.take(10) else it }
                 nextOffset += page.data.size
                 hasMore = page.data.isNotEmpty() && !page.paging?.next.isNullOrBlank()
-                if (mapped.isNotEmpty() || !hasMore || search) break
+                if ((if (ranked) mapped.size >= 10 else mapped.isNotEmpty()) || !hasMore || search) break
             }
 
             // A profile change or config revision while fetching must not publish stale results.
@@ -255,7 +267,7 @@ class MalCatalogService @Inject constructor(
             if (mapped.isNotEmpty()) {
                 available = Available(settings.profileId, settings.revision, System.currentTimeMillis() + 20 * 60_000L)
             }
-            NetworkResult.Success(row(catalogId, catalogName, expectedType, offset, nextOffset, mapped, hasMore, extraArgs))
+            NetworkResult.Success(row(catalogId, catalogName, expectedType, offset, nextOffset, mapped, !ranked && hasMore, extraArgs))
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (_: Exception) {
@@ -341,9 +353,56 @@ class MalCatalogService @Inject constructor(
         addonId = MAL_ADDON_ID, addonName = "MyAnimeList", addonBaseUrl = MAL_ADDON_BASE,
         catalogId = catalogId, catalogName = catalogName,
         type = ContentType.fromString(type), rawType = type, items = items,
-        hasMore = hasMore, supportsSkip = true, currentPage = offset / MAL_PAGE_SIZE,
-        skipStep = MAL_PAGE_SIZE, nextSkip = nextOffset, extraArgs = extraArgs
+        hasMore = hasMore, supportsSkip = !isRankedMalCatalog(catalogId), currentPage = offset / MAL_PAGE_SIZE,
+        skipStep = if (isRankedMalCatalog(catalogId)) 10 else MAL_PAGE_SIZE, nextSkip = nextOffset, extraArgs = extraArgs
     )
+
+    /**
+     * Only a complete, unambiguous MAL entry may flatten source seasons.
+     * We never synthesize a playback ID, season, episode or missing video.
+     */
+    suspend fun episodeLayout(meta: Meta): Meta {
+        if (!isKnownAnime(meta) || meta.videos.isEmpty() || meta.type == ContentType.MOVIE) return meta
+        val settings = settingsStore.snapshot()
+        if (!settings.configured) return meta
+        return withContext(Dispatchers.IO) {
+            withTimeoutOrNull(4_000L) {
+                try {
+                    val nativeMalId = meta.id.takeIf { it.startsWith("mal:") }
+                        ?.substringAfter("mal:")?.toIntOrNull()
+                    val imdb = meta.imdbId ?: meta.id.takeIf { it.startsWith("tt") }
+                    val ids = if (nativeMalId != null) null else imdb?.let { simklResolver.resolveIds("imdb", it) }
+                    if (nativeMalId == null && ids?.type != "anime") return@withTimeoutOrNull meta
+                    val malId = nativeMalId ?: ids?.mal?.toIntOrNull() ?: return@withTimeoutOrNull meta
+                    val response = malRequests.withPermit { malApi.details(settings.clientId, malId) }
+                    val count = response.body()?.takeIf { response.isSuccessful && it.id == malId && it.mediaType == "tv" }
+                        ?.numEpisodes?.takeIf { it > 0 } ?: return@withTimeoutOrNull meta
+                    val coordinates = if (nativeMalId != null) {
+                        meta.videos.mapNotNull { video ->
+                            val ordinal = video.id.takeIf { it.startsWith("mal:$malId:") }
+                                ?.substringAfterLast(':')?.toIntOrNull()
+                            ordinal?.let { video.id to it }
+                        }
+                    } else {
+                        val verifiedIds = ids ?: return@withTimeoutOrNull meta
+                        val mapping = simklResolver.getEpisodeMapping(verifiedIds.simklId, verifiedIds.type)
+                        meta.videos.mapNotNull { video ->
+                            val season = video.imdbSeason ?: video.season
+                            val episode = video.imdbEpisode ?: video.episode
+                            val match = mapping.singleOrNull { it.tvdbSeason == season && it.tvdbEpisode == episode }
+                            match?.let { video.id to it.animeEpisode }
+                        }
+                    }
+                    if (settingsStore.activeProfileId() != settings.profileId) return@withTimeoutOrNull meta
+                    applyVerifiedMalLayout(meta, count, coordinates)
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (_: Exception) {
+                    meta
+                }
+            } ?: meta
+        }
+    }
 
     private suspend fun resolve(node: MalAnimeNode): Mapping? {
         val now = System.currentTimeMillis()
@@ -354,10 +413,13 @@ class MalCatalogService @Inject constructor(
         // English/original aliases only. Distinct results across queries must still be unambiguous.
         val names = listOf(node.title, node.alternativeTitles?.en, node.alternativeTitles?.ja)
             .mapNotNull { it?.trim()?.takeIf(String::isNotBlank) }.distinctBy(::normalizeAnimeTitle).take(3)
-        val candidates = mutableListOf<MalTmdbCandidate>()
-        for (name in names) {
-            val response = tmdbSearchApi.search(kind, key, name)
-            if (response.isSuccessful) candidates += response.body()?.results.orEmpty()
+        val candidates = coroutineScope {
+            names.map { name -> async {
+                aliasRequests.withPermit {
+                    val response = tmdbSearchApi.search(kind, key, name)
+                    if (response.isSuccessful) response.body()?.results.orEmpty() else emptyList()
+                }
+            } }.awaitAll().flatten()
         }
         val selected = selectAnimeTmdbMatch(node, candidates) ?: return null
         val details = if (movie) tmdbApi.getMovieDetails(selected.id, key, "ar-SA")

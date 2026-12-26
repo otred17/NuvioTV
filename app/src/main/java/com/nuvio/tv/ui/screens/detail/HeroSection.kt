@@ -46,6 +46,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -220,6 +224,7 @@ fun HeroContentSection(
         animationSpec = tween(600),
         label = "heroHeight"
     )
+    val heroRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -230,6 +235,18 @@ fun HeroContentSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .graphicsLayer { translationY = hideSlideOffset.toPx() }
+                .drawWithCache {
+                    // Shade the text/control region, not the full hero artwork.
+                    val start = if (heroRtl) size.width else 0f
+                    val end = if (heroRtl) 0f else size.width
+                    val shade = Brush.horizontalGradient(
+                        0f to Color.Black.copy(alpha = 0.76f),
+                        0.57f to Color.Black.copy(alpha = 0.65f),
+                        0.86f to Color.Transparent,
+                        startX = start, endX = end
+                    )
+                    onDrawBehind { if (!isTrailerPlaying) drawRect(shade) }
+                }
                 .animateContentSize(
                     animationSpec = tween(600)
                 )

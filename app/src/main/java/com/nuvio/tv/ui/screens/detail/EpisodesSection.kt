@@ -9,6 +9,11 @@ import androidx.compose.foundation.BorderStroke
 import com.nuvio.tv.ui.theme.NuvioPrimitives
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.Canvas
@@ -561,7 +566,7 @@ fun EpisodesRow(
     val isOverlayOpen = optionsEpisode != null
     val cardMetrics = rememberEpisodeCardMetrics(posterCardCornerRadiusDp)
     val density = LocalDensity.current
-    val rowPrefetchStrategy = remember { LazyListPrefetchStrategy(nestedPrefetchItemCount = 2) }
+    val rowPrefetchStrategy = remember { LazyListPrefetchStrategy(nestedPrefetchItemCount = 4) }
     val initialEpisodeIndex = remember(dedupedEpisodes, restoreEpisodeId, scrollToEpisodeId, anchorEpisodeId) {
         val initialEpisodeId = restoreEpisodeId ?: scrollToEpisodeId ?: anchorEpisodeId
         val targetIndex = dedupedEpisodes.indexOfFirst { it.id == initialEpisodeId }
@@ -583,6 +588,27 @@ fun EpisodesRow(
         initialFirstVisibleItemScrollOffset = initialEpisodeScrollOffset,
         prefetchStrategy = rowPrefetchStrategy
     )
+    val prefetchContext = LocalContext.current
+    val prefetchWidth = with(density) { cardMetrics.cardWidth.roundToPx() }
+    val prefetchHeight = with(density) { cardMetrics.cardHeight.roundToPx() }
+    LaunchedEffect(lazyListState, dedupedEpisodes, blurUnwatchedEpisodes, prefetchWidth, prefetchHeight) {
+        if (blurUnwatchedEpisodes) return@LaunchedEffect // Never request unblurred spoilers.
+        val permits = Semaphore(2)
+        snapshotFlow { lazyListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
+            .distinctUntilChanged()
+            .collectLatest { last ->
+                if (last < 0) return@collectLatest
+                val urls = dedupedEpisodes.drop(last + 1).take(8).mapNotNull { it.thumbnail }.distinct()
+                coroutineScope {
+                    urls.forEach { url -> launch {
+                        permits.withPermit {
+                            prefetchContext.imageLoader.execute(ImageRequest.Builder(prefetchContext)
+                                .data(url).size(prefetchWidth, prefetchHeight).crossfade(false).build())
+                        }
+                    } }
+                }
+            }
+    }
     val episodeWindowIds = remember(dedupedEpisodes) { dedupedEpisodes.map { it.id } }
     lazyListState.keepDetailRowWindow(
         itemIds = episodeWindowIds,
@@ -1008,9 +1034,9 @@ private fun EpisodeCard(
     }
     val strEpisode = stringResource(R.string.episodes_episode)
     val strUnavailable = stringResource(R.string.episodes_unavailable)
-    val episodeCode = remember(episode.episode, strEpisode) {
+    val episodeCode = remember(episode.episode, episode.displayEpisode, strEpisode) {
         val prefix = strEpisode.uppercase(Locale.getDefault())
-        episode.episode?.let { number -> "$prefix $number" } ?: prefix
+        (episode.displayEpisode ?: episode.episode)?.let { number -> "$prefix $number" } ?: prefix
     }
 
     val primaryColor = NuvioTheme.colors.Secondary

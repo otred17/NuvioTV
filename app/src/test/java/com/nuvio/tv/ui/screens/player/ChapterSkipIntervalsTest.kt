@@ -27,6 +27,15 @@ class ChapterSkipIntervalsTest {
     }
 
     @Test
+    fun `localized opening chapters match but scene labels do not`() {
+        for (label in listOf("المقدمة", "شارة البداية", "オープニング", "açılış jeneriği")) {
+            val intervals = ChapterSkipIntervals.fromChapters(chapters(0L to "Scene", 90_000L to label, 180_000L to "Episode"), durationMs)
+            assertEquals(90.0, intervals.single { it.type == "intro" }.startTime, 0.01)
+        }
+        assertTrue(ChapterSkipIntervals.fromChapters(chapters(0L to "Scene", 90_000L to "المقدمة للمشهد", 180_000L to "Episode"), durationMs).isEmpty())
+    }
+
+    @Test
     fun `Opening chapter produces intro interval`() {
         val chapters = chapters(
             0L to "Cold Open",

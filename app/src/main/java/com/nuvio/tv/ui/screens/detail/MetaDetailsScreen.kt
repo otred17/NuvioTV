@@ -2278,15 +2278,18 @@ private fun MetaDetailsContent(
     val visiblePeopleTabItems = if (shouldSplitCollection) peopleTabItems.filterNot { it.tab == PeopleSectionTab.COLLECTION } else peopleTabItems
     val hasVisiblePeopleSection = visiblePeopleTabItems.isNotEmpty()
     val hasVisiblePeopleTabs = visiblePeopleTabItems.size > 1
+    val showSeasonTabs = isSeries && seasons.isNotEmpty() && meta.malEpisodeCount == null && !(seasons.size == 1 && meta.apiType.equals("other", ignoreCase = true))
+    LaunchedEffect(showSeasonTabs) { if (!showSeasonTabs) seasonTabsHeightPx = 0 }
     val commentsItemIndex = remember(
         isSeries,
         seasons,
+        showSeasonTabs,
         hasVisiblePeopleSection,
         hasVisiblePeopleTabs
     ) {
         var index = 1
         if (isSeries && seasons.isNotEmpty()) {
-            index += 2
+            index += if (showSeasonTabs) 2 else 1
         }
         if (hasVisiblePeopleSection) {
             if (hasVisiblePeopleTabs) index += 1
@@ -2833,7 +2836,6 @@ private fun MetaDetailsContent(
             }
 
             // Season tabs and episodes for series
-            val showSeasonTabs = isSeries && seasons.isNotEmpty() && !(seasons.size == 1 && meta.apiType.equals("other", ignoreCase = true))
             val showEpisodesRow = isSeries && seasons.isNotEmpty()
             if (showSeasonTabs) {
                 item(key = "season_tabs", contentType = "season_tabs") {

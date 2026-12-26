@@ -247,7 +247,9 @@ class MetaDetailsViewModelProfileTest {
             mockk(relaxed = true),
             mockk<MetaRepository>(relaxed = true) { every { getMetaFromAllAddons(any(), any()) } returns flowOf(NetworkResult.Success(meta)) },
             mockk<TmdbSettingsDataStore>(relaxed = true) { every { settings } returns MutableStateFlow(TmdbSettings()) },
-            mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true),
+            mockk(relaxed = true), mockk<com.nuvio.tv.core.mal.MalCatalogService>(relaxed = true) {
+                io.mockk.coEvery { episodeLayout(any()) } answers { firstArg() }
+            }, mockk(relaxed = true), mockk(relaxed = true),
             mockk<MDBListRepository>(relaxed = true) { every { isAvailable(any()) } returns false; every { cachedRatingsForMeta(any(), any(), any(), any()) } returns null },
             mockk<MDBListSettingsDataStore>(relaxed = true) { every { settings } returns flowOf(MDBListSettings()) },
             mockk(relaxed = true), watchProgressRepository, watchedItemsPreferences, mockk(relaxed = true), mockk(relaxed = true),

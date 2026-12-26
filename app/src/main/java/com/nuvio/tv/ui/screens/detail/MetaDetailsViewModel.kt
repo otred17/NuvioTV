@@ -115,6 +115,7 @@ class MetaDetailsViewModel @Inject constructor(
     private val metaRepository: MetaRepository,
     private val tmdbSettingsDataStore: TmdbSettingsDataStore,
     private val tmdbService: TmdbService,
+    private val malCatalogService: com.nuvio.tv.core.mal.MalCatalogService,
     private val tmdbMetadataService: TmdbMetadataService,
     private val imdbEpisodeRatingsRepository: ImdbEpisodeRatingsRepository,
     private val mdbListRepository: MDBListRepository,
@@ -1132,7 +1133,19 @@ class MetaDetailsViewModel @Inject constructor(
 
     private suspend fun applyMetaWithEnrichment(meta: Meta) {
         if (!isServerItem) loadMoreLikeThisAsync(meta)
-        val enriched = if (isServerItem) meta else enrichMeta(meta)
+        val enriched = if (isServerItem) meta else coroutineScope {
+            val localized = async { enrichMeta(meta) }
+            val layout = async {
+                if (com.nuvio.tv.core.mal.isKnownAnime(meta)) malCatalogService.episodeLayout(meta) else meta
+            }
+            val decorated = localized.await()
+            val verified = layout.await()
+            if (verified.malEpisodeCount == null || decorated.videos.map { it.id }.toSet() != verified.videos.map { it.id }.toSet()) decorated else {
+                val displayNumbers = verified.videos.associate { it.id to it.displayEpisode }
+                decorated.copy(malEpisodeCount = verified.malEpisodeCount,
+                    videos = decorated.videos.map { it.copy(displayEpisode = displayNumbers[it.id]) })
+            }
+        }
 
         syncEffectiveContentId(enriched)
         val cachedNextToWatch = metaDetailsSessionState.getNextToWatch(
@@ -1894,6 +1907,7 @@ class MetaDetailsViewModel @Inject constructor(
 
     private fun getEpisodesForSeason(meta: Meta, season: Int): List<Video> {
         val videos = meta.videos
+        if (meta.malEpisodeCount != null) return videos.sortedBy { it.displayEpisode }
         if (meta.apiType.equals("tv", ignoreCase = true)) {
             // Match Mobile's groupedEpisodesForDisplay: ignore unnumbered EPG
             // rows and group videos without a season under specials (season 0).

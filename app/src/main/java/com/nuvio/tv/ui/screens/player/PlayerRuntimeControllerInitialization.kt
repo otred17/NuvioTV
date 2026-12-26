@@ -544,7 +544,7 @@ internal fun PlayerRuntimeController.initializePlayer(
             val isHlsStream = isHls || resolvedStreamMime == MimeTypes.APPLICATION_M3U8
             val isDashStream = resolvedStreamMime == MimeTypes.APPLICATION_MPD
             val parallelActive = playerSettings.parallelNetworkEnabled && playerSettings.useParallelConnections
-            val useChunkSessionSource = parallelActive && !isHlsStream && !isDashStream
+            val useChunkSessionSource = parallelActive && !isTorrentStream && !isHlsStream && !isDashStream
 
             val parallelOverheadMb = if (useChunkSessionSource) {
                 val chunkMb = Math.ceil(playerSettings.parallelChunkSizeKb / 1024.0)
@@ -557,7 +557,7 @@ internal fun PlayerRuntimeController.initializePlayer(
             currentParallelChunkOverheadMb = parallelOverheadMb
 
             val loadControl = if (playerSettings.nuvioPerformanceModeEnabled) {
-                effectiveBackBufferDurationMs = NuvioExoPlayerPerformanceHelper.backBufferMs
+                effectiveBackBufferDurationMs = if (isTorrentStream && !playerSettings.bufferEngineEnabled) 5_000 else NuvioExoPlayerPerformanceHelper.backBufferMs
                 currentBitrateAwareLoadControl = null
                 Log.i(
                     PlayerRuntimeController.TAG,
@@ -626,7 +626,7 @@ internal fun PlayerRuntimeController.initializePlayer(
                 )
                 DefaultLoadControl.Builder()
                     .apply {
-                        if (isTorrentStream) setBufferDurationsMs(50_000, 50_000, 4_000, 8_000)
+                        if (isTorrentStream) setBufferDurationsMs(25_000, 60_000, 4_000, 10_000)
                     }
                     .setBackBuffer(1_500, /* retainBackBufferFromKeyframe = */ true)
                     .build()
@@ -2135,6 +2135,9 @@ internal suspend fun PlayerRuntimeController.resolveAutoInternalPlayerEngine(): 
     }
 }
 
+internal fun isTurkishOriginal(language: String?): Boolean =
+    language?.trim()?.lowercase(java.util.Locale.ROOT)?.substringBefore('-') in setOf("tr", "tur", "turkish", "التركية", "تركي")
+
 internal fun resolvePreferredAudioLanguages(
     preferredAudioLanguage: String,
     secondaryPreferredAudioLanguage: String?,
@@ -2152,7 +2155,15 @@ internal fun resolvePreferredAudioLanguages(
         }
     }
 
-    return when (preferredAudioLanguage.trim().lowercase()) {
+    // Only when the user has not selected a specific language: Turkish originals
+    // should keep their original dialogue rather than prefer a dub.
+    val primary = preferredAudioLanguage.trim().lowercase()
+    if (primary in setOf(AudioLanguageOption.DEFAULT, AudioLanguageOption.DEVICE) &&
+        isTurkishOriginal(contentOriginalLanguage)) {
+        return (listOf("tr") + listOfNotNull(normalize(secondaryPreferredAudioLanguage)) +
+            if (primary == AudioLanguageOption.DEVICE) deviceLanguages.mapNotNull(::normalize) else emptyList()).distinct()
+    }
+    return when (primary) {
         AudioLanguageOption.DEFAULT -> listOfNotNull(
             normalize(secondaryPreferredAudioLanguage)
         ).distinct()

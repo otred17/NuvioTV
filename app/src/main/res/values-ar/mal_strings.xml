@@ -38,4 +38,6 @@
     <string name="discovery_top_movies">أعلى الأفلام تقييماً</string>
     <string name="discovery_top_series">أعلى المسلسلات تقييماً</string>
     <string name="discovery_unavailable">تعذر تحميل كتالوج TMDB. حاول لاحقاً.</string>
+    <string name="mal_seasonal_top_series">أكثر 10 أنميات رواجًا هذا الموسم</string>
+    <string name="mal_seasonal_top_movies">أكثر 10 أفلام أنمي رواجًا هذا الموسم</string>
 </resources>

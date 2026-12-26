@@ -1285,10 +1285,12 @@ internal fun PlayerRuntimeController.applyPersistedTrackPreference(
 }
 
 internal fun PlayerRuntimeController.subtitleLanguageTargets(): List<String> {
-    val preferred = _uiState.value.subtitleStyle.preferredLanguage.lowercase()
+    val style = _uiState.value.subtitleStyle
+    val preferred = style.preferredLanguage.lowercase()
     if (preferred == "none") return emptyList()
-    val secondary = _uiState.value.subtitleStyle.secondaryPreferredLanguage?.lowercase()
-    return listOfNotNull(preferred, secondary)
+    val secondary = style.secondaryPreferredLanguage?.lowercase()
+    return (if (style.isPreferredLanguageSystemDefault && isTurkishOriginal(contentLanguage))
+        listOfNotNull("ar", preferred, secondary) else listOfNotNull(preferred, secondary)).distinct()
 }
 
 internal fun PlayerRuntimeController.findBestInternalSubtitleTrackIndex(
@@ -1990,9 +1992,12 @@ internal fun PlayerRuntimeController.startFrameRateProbe(
 
 internal fun PlayerRuntimeController.applySubtitlePreferences(preferred: String, secondary: String?) {
     if (isUserExplicitSubtitleSelection) return
+    val preferArabic = preferred != "none" && _uiState.value.subtitleStyle.isPreferredLanguageSystemDefault && isTurkishOriginal(contentLanguage)
+    val effectivePreferred = if (preferArabic) "ar" else preferred
+    val effectiveSecondary = if (preferArabic && preferred != "ar") preferred else secondary
     if (isUsingMpvEngine()) {
-        mpvView?.applySubtitleLanguagePreferences(preferred, secondary)
-        if (preferred == "none") {
+        mpvView?.applySubtitleLanguagePreferences(effectivePreferred, effectiveSecondary)
+        if (effectivePreferred == "none") {
             mpvView?.disableSubtitles()
             _uiState.update {
                 it.copy(
@@ -2007,7 +2012,7 @@ internal fun PlayerRuntimeController.applySubtitlePreferences(preferred: String,
     _exoPlayer?.let { player ->
         val builder = player.trackSelectionParameters.buildUpon()
 
-        if (preferred == "none") {
+        if (effectivePreferred == "none") {
             builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
             builder.setPreferredTextLanguage(null)
         } else {
@@ -2026,7 +2031,7 @@ internal fun PlayerRuntimeController.applySubtitlePreferences(preferred: String,
                 builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
             }
             if (!shouldSuppressExoAutoSelect) {
-                builder.setPreferredTextLanguage(preferred)
+                builder.setPreferredTextLanguage(effectivePreferred)
             }
         }
 

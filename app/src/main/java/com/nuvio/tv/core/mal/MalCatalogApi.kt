@@ -11,6 +11,13 @@ import retrofit2.http.Query
 // MyAnimeList official public data endpoints; no private user-list or token access.
 // https://myanimelist.net/apiconfig/references/api/v2
 internal interface MalCatalogApi {
+    @GET("anime/{id}")
+    suspend fun details(
+        @Header("X-MAL-CLIENT-ID") clientId: String,
+        @Path("id") id: Int,
+        @Query("fields") fields: String = "media_type,num_episodes"
+    ): Response<MalAnimeNode>
+
     @GET("anime/ranking")
     suspend fun ranking(
         @Header("X-MAL-CLIENT-ID") clientId: String,
@@ -62,7 +69,8 @@ internal data class MalAnimeNode(
     @Json(name = "start_date") val startDate: String? = null,
     @Json(name = "media_type") val mediaType: String? = null,
     val mean: Double? = null,
-    val nsfw: String? = null
+    val nsfw: String? = null,
+    @Json(name = "num_episodes") val numEpisodes: Int? = null
 )
 
 @JsonClass(generateAdapter = true)

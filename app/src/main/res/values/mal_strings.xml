@@ -38,4 +38,6 @@
     <string name="discovery_top_movies">Top-rated movies</string>
     <string name="discovery_top_series">Top-rated series</string>
     <string name="discovery_unavailable">TMDB catalog unavailable. Try again later.</string>
+    <string name="mal_seasonal_top_series">Top 10 anime this season</string>
+    <string name="mal_seasonal_top_movies">Top 10 anime films this season</string>
 </resources>

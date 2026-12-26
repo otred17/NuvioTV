@@ -24,6 +24,25 @@ class MalCatalogPolicyTest {
         originCountry = if (language == "ja") listOf("JP") else listOf("US")
     )
 
+    @Test fun verifiedMalLayoutPreservesPlaybackCoordinates() {
+        val videos = listOf(
+            com.nuvio.tv.domain.model.Video("tt1:1:1", "A", null, null, season = 1, episode = 1, overview = null),
+            com.nuvio.tv.domain.model.Video("tt1:2:1", "B", null, null, season = 2, episode = 1, overview = null)
+        )
+        val meta = com.nuvio.tv.domain.model.Meta(
+            id = "tt1", type = ContentType.SERIES, name = "Anime", poster = null, posterShape = PosterShape.POSTER,
+            background = null, logo = null, description = null, releaseInfo = null, imdbRating = null,
+            genres = listOf("Anime"), runtime = null, director = emptyList(), cast = emptyList(),
+            videos = videos, country = "JP", awards = null, language = "ja", links = emptyList()
+        )
+        val layout = applyVerifiedMalLayout(meta, 2, listOf(videos[0].id to 1, videos[1].id to 2))
+        assertEquals(2, layout.malEpisodeCount)
+        assertEquals(listOf(1, 2), layout.videos.map { it.displayEpisode })
+        assertEquals(videos, layout.videos.map { it.copy(displayEpisode = null) })
+        assertEquals(meta, applyVerifiedMalLayout(meta, 2, listOf(videos[0].id to 1, videos[1].id to 1)))
+        assertEquals(meta, applyVerifiedMalLayout(meta, 3, listOf(videos[0].id to 1, videos[1].id to 2)))
+    }
+
     @Test fun requiresExactAliasYearAndAnimationWithoutGuessing() {
         val match = candidate(1)
         val oldShow = candidate(2, year = 2019)
@@ -75,7 +94,7 @@ class MalCatalogPolicyTest {
         assertEquals(setOf(MAL_SEARCH_SERIES, MAL_SEARCH_MOVIES),
             configured.catalogs.filter { it.isSearchOnlyCatalog() }.map { it.id }.toSet())
         assertEquals(
-            listOf(MAL_SEASONAL, MAL_AIRING, MAL_TOP_SERIES, MAL_MOVIES, MAL_POPULAR, MAL_FAVORITE),
+            listOf(MAL_SEASONAL_TOP_SERIES, MAL_SEASONAL_TOP_MOVIES, MAL_SEASONAL, MAL_AIRING, MAL_TOP_SERIES, MAL_MOVIES, MAL_POPULAR, MAL_FAVORITE),
             addon(MalSettings(enabled = true, clientId = "configured"))!!.catalogs.filter { it.showInHome }.map { it.id }
         )
         assertTrue(configured.resources.isEmpty()) // never registered as scraper/metadata provider

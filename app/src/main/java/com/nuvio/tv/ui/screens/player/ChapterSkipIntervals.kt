@@ -86,7 +86,9 @@ internal object ChapterSkipIntervals {
         if (title.isNullOrBlank()) return null
         // Check post-credits first (before credits pattern would match)
         if (POST_CREDITS_PATTERN.containsMatchIn(title)) return ChapterType.POST_CREDITS
-        if (OPENING_PATTERN.matches(title)) return ChapterType.OPENING
+        if (OPENING_PATTERN.matches(title) || title.trim().lowercase(java.util.Locale.ROOT) in setOf(
+            "المقدمة", "مقدمة", "شارة البداية", "تتر البداية", "açılış jeneriği", "jenerik", "オープニング"
+        )) return ChapterType.OPENING
         if (ENDING_PATTERN.matches(title)) return ChapterType.ENDING
         if (CREDITS_PATTERN.matches(title)) return ChapterType.ENDING
         if (RECAP_PATTERN.matches(title)) return ChapterType.RECAP

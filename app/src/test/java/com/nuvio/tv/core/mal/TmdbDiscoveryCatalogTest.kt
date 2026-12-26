@@ -21,6 +21,9 @@ class TmdbDiscoveryCatalogTest {
         assertTrue(items.all { it.imdbRating == null })
         assertTrue(isRankedDiscoveryCatalog(TmdbDiscoveryList.TRENDING_SERIES.catalogId))
         assertFalse(isRankedDiscoveryCatalog(TmdbDiscoveryList.TOP_SERIES.catalogId))
+        assertTrue(isRankedDiscoveryCatalog(MAL_SEASONAL_TOP_SERIES))
+        assertTrue(isRankedDiscoveryCatalog(MAL_SEASONAL_TOP_MOVIES))
+        assertFalse(isRankedDiscoveryCatalog(MAL_SEASONAL))
     }
 
     @Test fun newlyAddedDiscoveryCatalogsPrecedeExistingOrderOnce() {

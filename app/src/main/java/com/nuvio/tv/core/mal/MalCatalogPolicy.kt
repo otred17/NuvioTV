@@ -5,6 +5,7 @@ import com.nuvio.tv.domain.model.CatalogDescriptor
 import com.nuvio.tv.domain.model.CatalogExtra
 import com.nuvio.tv.domain.model.ContentType
 import com.nuvio.tv.domain.model.MetaPreview
+import com.nuvio.tv.domain.model.Meta
 import java.text.Normalizer
 import java.util.Locale
 
@@ -43,14 +44,16 @@ private val animeGenreTags = setOf("anime", "أنمي", "انمي", "أنيمي"
 private val animationGenreTags = setOf("animation", "رسوم متحركة", "الرسوم المتحركة", "رسوم متحرّكة")
 private val japaneseCountryTags = setOf("jp", "japan", "اليابان", "يابان")
 
-internal fun isKnownAnime(item: MetaPreview): Boolean {
-    if (item.rawType.equals("anime", true)) return true
-    val genres = item.genres.map { it.trim().lowercase(Locale.ROOT) }.toSet()
+internal fun isKnownAnime(item: MetaPreview): Boolean = isKnownAnime(item.rawType, item.genres, item.country, item.language)
+internal fun isKnownAnime(item: Meta): Boolean = item.id.startsWith("mal:") || isKnownAnime(item.rawType, item.genres, item.country, item.language)
+private fun isKnownAnime(rawType: String, tags: List<String>, countryValue: String?, language: String?): Boolean {
+    if (rawType.equals("anime", true)) return true
+    val genres = tags.map { it.trim().lowercase(Locale.ROOT) }.toSet()
     if (genres.any { it in animeGenreTags }) return true
-    val country = item.country.orEmpty().split(',', '،', '/', ';').map { it.trim().lowercase(Locale.ROOT) }
+    val country = countryValue.orEmpty().split(',', '،', '/', ';').map { it.trim().lowercase(Locale.ROOT) }
     val japanese = country.any { it in japaneseCountryTags } ||
-        item.language.equals("ja", true) || item.language.equals("japanese", true) ||
-        item.language == "اليابانية"
+        language.equals("ja", true) || language.equals("japanese", true) ||
+        language == "اليابانية"
     return japanese && genres.any { it in animationGenreTags }
 }
 
@@ -75,6 +78,15 @@ data class MalSettings(
     val configured: Boolean get() = enabled && clientId.isNotBlank()
 }
 
+/** All videos must belong to exactly one known MAL entry with no conflicting ordinal. */
+internal fun applyVerifiedMalLayout(meta: Meta, count: Int, coordinates: List<Pair<String, Int>>): Meta {
+    if (count <= 0 || meta.videos.size != count || coordinates.size != count) return meta
+    val byId = coordinates.toMap()
+    if (byId.size != count || byId.values.toSet() != (1..count).toSet()) return meta
+    if (meta.videos.any { it.id !in byId } || meta.videos.map { it.id }.distinct().size != count) return meta
+    return meta.copy(malEpisodeCount = count, videos = meta.videos.map { it.copy(displayEpisode = byId[it.id]) })
+}
+
 internal const val MAL_ADDON_ID = "filmr.myanimelist.catalog"
 internal const val MAL_API_BASE = "https://api.myanimelist.net/v2"
 internal const val MAL_ADDON_BASE = "filmr://catalog/myanimelist"
@@ -87,6 +99,9 @@ internal const val MAL_TOP_SERIES = "mal_top_series"
 internal const val MAL_AIRING = "mal_airing"
 internal const val MAL_MOVIES = "mal_movies"
 internal const val MAL_SEASONAL = "mal_seasonal"
+internal const val MAL_SEASONAL_TOP_SERIES = "mal_seasonal_top_series"
+internal const val MAL_SEASONAL_TOP_MOVIES = "mal_seasonal_top_movies"
+internal fun isRankedMalCatalog(id: String?) = id == MAL_SEASONAL_TOP_SERIES || id == MAL_SEASONAL_TOP_MOVIES
 internal const val MAL_POPULAR = "mal_popular"
 internal const val MAL_FAVORITE = "mal_favorite"
 internal const val MAL_SEARCH_SERIES = "mal_search_series"
@@ -112,20 +127,24 @@ internal fun malCatalogAddon(
     searchMoviesName: String,
     seasonalName: String = "Trending anime this season",
     popularName: String = "Most popular anime",
-    favoriteName: String = "Fan-favorite anime"
+    favoriteName: String = "Fan-favorite anime",
+    rankedSeriesName: String = "Top 10 anime this season",
+    rankedMoviesName: String = "Top 10 anime films this season"
 ): Addon? {
     if (!settings.configured) return null
     fun descriptor(id: String, name: String, movie: Boolean = false, search: Boolean = false): CatalogDescriptor =
         CatalogDescriptor(
             id = id, name = name,
             type = if (movie) ContentType.MOVIE else ContentType.SERIES,
-            extra = listOf(CatalogExtra("skip")) + if (search) listOf(CatalogExtra("search", isRequired = true)) else emptyList(),
-            pageSize = MAL_PAGE_SIZE,
+            extra = if (isRankedMalCatalog(id)) emptyList() else listOf(CatalogExtra("skip")) + if (search) listOf(CatalogExtra("search", isRequired = true)) else emptyList(),
+            pageSize = if (isRankedMalCatalog(id)) 10 else MAL_PAGE_SIZE,
             showInHome = !search,
             hasExplicitShowInHome = true
         )
     val catalogs = buildList {
         if (settings.airing) {
+            add(descriptor(MAL_SEASONAL_TOP_SERIES, rankedSeriesName))
+            if (settings.movies) add(descriptor(MAL_SEASONAL_TOP_MOVIES, rankedMoviesName, movie = true))
             add(descriptor(MAL_SEASONAL, seasonalName))
             add(descriptor(MAL_AIRING, airingName))
         }

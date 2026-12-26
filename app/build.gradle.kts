@@ -143,6 +143,7 @@ android {
         versionName = "1.2.0-beta.8"
 
         buildConfigField("String", "PARENTAL_GUIDE_API_URL", "\"${localProperties.getProperty("PARENTAL_GUIDE_API_URL", "")}\"")
+        buildConfigField("String", "MAL_CLIENT_ID", buildConfigString(System.getenv("MAL_CLIENT_ID")?.trim()?.takeIf { it.isNotBlank() } ?: resolveProperty(devProperties, localProperties, "MAL_CLIENT_ID")))
         buildConfigField("String", "INTRODB_API_URL", "\"${localProperties.getProperty("INTRODB_API_URL", "")}\"")
         buildConfigField("String", "TRAILER_API_URL", "\"${localProperties.getProperty("TRAILER_API_URL", "")}\"")
         buildConfigField("String", "IMDB_RATINGS_API_BASE_URL", "\"${localProperties.getProperty("IMDB_RATINGS_API_BASE_URL", "")}\"")

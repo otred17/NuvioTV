@@ -923,7 +923,7 @@ class PluginManager @Inject constructor(
             preferredOnly = preferredPluginOnly
         )
         val preferred = plan.preferred
-        if (preferred != null) {
+        if (preferred != null && preferredPluginOnly) {
             Log.d(TAG, "Trying preferred plugin first: ${preferred.name}")
             preloadDexExtractors(listOf(preferred))
             val results = try {
@@ -948,8 +948,11 @@ class PluginManager @Inject constructor(
 
         // JS providers do not depend on DEX extractor registration. Let them
         // return results while CloudStream's shared extractors are warming up.
-        val dex = plan.others.filter { it.type == RepositoryType.EXTERNAL_DEX }
-        val js = plan.others.filter { it.type != RepositoryType.EXTERNAL_DEX }
+        // Full/manual search must not disappear behind a successful preferred provider.
+        val providers = if (preferredPluginOnly) plan.others else
+            (listOfNotNull(preferred) + plan.others + enabledList).distinctBy { it.id }
+        val dex = providers.filter { it.type == RepositoryType.EXTERNAL_DEX }
+        val js = providers.filter { it.type != RepositoryType.EXTERNAL_DEX }
         launchPluginScrapers(js, tmdbId, mediaType, season, episode, onResult = { scraper, results ->
             send(scraper to results)
         })
@@ -966,7 +969,7 @@ class PluginManager @Inject constructor(
                     cloudStreamSpecialist(route, it.name, it.description, externalExtensionRunner.providerProfile(it.id))
                 }
                 launchPluginScrapers(
-                    ordered, tmdbId, mediaType, season, episode,
+                    ordered.sortedBy { if (it.id == preferred?.id) 0 else 1 }, tmdbId, mediaType, season, episode,
                     onPartial = { scraper, results -> trySend(scraper to results); Unit },
                     onResult = { scraper, results -> send(scraper to results) }
                 ).joinAll()

@@ -61,7 +61,13 @@ class SkipIntroRepository @Inject constructor(
     private val animeSkipSettingsDataStore: AnimeSkipSettingsDataStore,
     private val tmdbService: TmdbService
 ) {
-    private val cache = ConcurrentHashMap<String, List<SkipInterval>>()
+    private val cache = object : LinkedHashMap<String, List<SkipInterval>>(128, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<SkipInterval>>?): Boolean = size > 256
+    }
+    private fun cached(key: String): List<SkipInterval>? = synchronized(cache) { cache[key] }
+    private fun rememberIntervals(key: String, intervals: List<SkipInterval>) {
+        if (intervals.isNotEmpty()) synchronized(cache) { cache[key] = intervals }
+    }
     private val animeSkipShowIdCache = ConcurrentHashMap<String, String>()
     private val introDbConfigured = BuildConfig.INTRODB_API_URL.isNotEmpty()
 
@@ -80,8 +86,8 @@ class SkipIntroRepository @Inject constructor(
             }
         } ?: return emptyList()
         val key = "movie:$imdbId"
-        cache[key]?.let { return it }
-        return fetchFromIntroDb(imdbId, isMovie = true).also { cache[key] = it }
+        cached(key)?.let { return it }
+        return fetchFromIntroDb(imdbId, isMovie = true).also { rememberIntervals(key, it) }
     }
 
     /**
@@ -90,7 +96,7 @@ class SkipIntroRepository @Inject constructor(
     suspend fun getSkipIntervals(imdbId: String?, season: Int, episode: Int): List<SkipInterval> = coroutineScope {
         if (imdbId == null) return@coroutineScope emptyList()
         val cacheKey = "$imdbId:$season:$episode"
-        cache[cacheKey]?.let { return@coroutineScope it }
+        cached(cacheKey)?.let { return@coroutineScope it }
 
         val introDbDeferred = async {
             if (introDbConfigured) fetchFromIntroDb(imdbId, season, episode) else emptyList()
@@ -122,7 +128,7 @@ class SkipIntroRepository @Inject constructor(
             introDbDeferred.await(),
             aniSkipDeferred.await(),
             animeSkipDeferred.await()
-        ).also { cache[cacheKey] = it }
+        ).also { rememberIntervals(cacheKey, it) }
     }
 
     suspend fun getSkipIntervalsForMal(
@@ -133,7 +139,7 @@ class SkipIntroRepository @Inject constructor(
         imdbEpisode: Int? = null
     ): List<SkipInterval> = coroutineScope {
         val cacheKey = "mal:$malId:$episode"
-        cache[cacheKey]?.let { return@coroutineScope it }
+        cached(cacheKey)?.let { return@coroutineScope it }
 
         val aniSkipDeferred = async { fetchFromAniSkip(malId, episode) }
 
@@ -164,7 +170,7 @@ class SkipIntroRepository @Inject constructor(
         }
 
         return@coroutineScope mergeByPriority(introDb, aniSkipDeferred.await(), animeSkipDeferred.await())
-            .also { cache[cacheKey] = it }
+            .also { rememberIntervals(cacheKey, it) }
     }
 
     suspend fun getSkipIntervalsForKitsu(
@@ -175,7 +181,7 @@ class SkipIntroRepository @Inject constructor(
         imdbEpisode: Int? = null
     ): List<SkipInterval> = coroutineScope {
         val cacheKey = "kitsu:$kitsuId:$episode"
-        cache[cacheKey]?.let { return@coroutineScope it }
+        cached(cacheKey)?.let { return@coroutineScope it }
 
         // Resolve all IDs via Simkl
         val simklIdsDeferred = async { simklResolver.resolveIds("kitsu", kitsuId) }
@@ -210,7 +216,7 @@ class SkipIntroRepository @Inject constructor(
         }
 
         return@coroutineScope mergeByPriority(introDb, aniSkipDeferred.await(), animeSkipDeferred.await())
-            .also { cache[cacheKey] = it }
+            .also { rememberIntervals(cacheKey, it) }
     }
 
     /**
@@ -263,6 +269,8 @@ class SkipIntroRepository @Inject constructor(
                     )
                 } ?: emptyList()
             } else emptyList()
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.d("SkipIntro", "AniSkip: no data for MAL $malId ep $episode")
             emptyList()
@@ -298,6 +306,8 @@ class SkipIntroRepository @Inject constructor(
                 if (result.isNotEmpty()) return result
             }
             emptyList()
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.d("SkipIntro", "AnimeSkip: error for anilist $anilistId ep $episode: ${e.message}")
             emptyList()
@@ -315,9 +325,8 @@ class SkipIntroRepository @Inject constructor(
                     query = "{ findShowsByExternalId(service: ANILIST, serviceId: \"$anilistId\") { id } }"
                 )
             ).body()?.data?.findShowsByExternalId?.map { it.id } ?: emptyList()
-        } catch (e: Exception) { emptyList() }
+        } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }
         if (showIds.size == 1) animeSkipShowIdCache[anilistId] = showIds[0]
-        else if (showIds.isEmpty()) animeSkipShowIdCache[anilistId] = NO_ID
         return showIds
     }
 

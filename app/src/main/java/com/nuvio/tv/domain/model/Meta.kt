@@ -49,7 +49,9 @@ data class Meta(
     val hasLogo: Boolean? = null,
     val hasLinks: Boolean? = null,
     val hasVideos: Boolean? = null,
-    val seasonPosters: Map<Int, String> = emptyMap()
+    val seasonPosters: Map<Int, String> = emptyMap(),
+    /** Verified MAL season layout, display only; source video IDs and coordinates remain intact. */
+    val malEpisodeCount: Int? = null
 ) {
     val apiType: String
         get() = type.toApiString(rawType)
@@ -238,7 +240,8 @@ data class Video(
      */
     val imdbId: String? = null,
     val imdbSeason: Int? = null,
-    val imdbEpisode: Int? = null
+    val imdbEpisode: Int? = null,
+    val displayEpisode: Int? = null
 )
 
 @Immutable

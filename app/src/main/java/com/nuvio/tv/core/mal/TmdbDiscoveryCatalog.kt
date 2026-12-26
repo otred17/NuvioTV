@@ -32,7 +32,7 @@ internal fun isTmdbDiscoveryCatalog(addonId: String, baseUrl: String): Boolean =
     addonId == TMDB_DISCOVERY_ID && baseUrl.trimEnd('/') == TMDB_DISCOVERY_BASE
 
 internal fun isRankedDiscoveryCatalog(catalogId: String?): Boolean =
-    TmdbDiscoveryList.entries.any { it.catalogId == catalogId && it.ranked }
+    isRankedMalCatalog(catalogId) || TmdbDiscoveryList.entries.any { it.catalogId == catalogId && it.ranked }
 
 internal fun isCuratedHomeCatalog(addonId: String?): Boolean =
     addonId == TMDB_DISCOVERY_ID || addonId == MAL_ADDON_ID || addonId == MAL_FALLBACK_ID
