@@ -1834,6 +1834,8 @@ internal fun PlayerRuntimeController.switchToEpisodeStream(
     skipIntervals = emptyList()
     apiSkipIntervals = emptyList()
     clearChapterSkipState()
+    skipIntroFetchJob?.cancel()
+    skipIntroFetchJob = null
     skipIntroFetchedKey = null
     lastActiveSkipType = null
     autoSkippedIntervalKeys.clear()
@@ -1956,6 +1958,8 @@ private fun PlayerRuntimeController.switchToEpisodeStreamCommon(
     skipIntervals = emptyList()
     apiSkipIntervals = emptyList()
     clearChapterSkipState()
+    skipIntroFetchJob?.cancel()
+    skipIntroFetchJob = null
     skipIntroFetchedKey = null
     lastActiveSkipType = null
     autoSkippedIntervalKeys.clear()

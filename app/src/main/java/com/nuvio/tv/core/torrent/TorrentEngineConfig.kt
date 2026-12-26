@@ -108,3 +108,7 @@ internal fun unexpectedTorrentError(
     }
     return TorrentState.Error(message?.trim()?.takeIf(String::isNotEmpty) ?: fallbackMessage)
 }
+
+/** Reduce native statistics polling on small TV boxes; playback and piece deadlines are unchanged. */
+internal fun torrentStatsPollingIntervalMs(totalMemoryBytes: Long, lowRam: Boolean): Long =
+    if (lowRam || totalMemoryBytes in 1L..(2L * 1024 * 1024 * 1024)) 500L else 250L

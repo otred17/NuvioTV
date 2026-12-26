@@ -540,6 +540,9 @@ internal fun PlayerRuntimeController.observeSubtitleSettings() {
             }
 
             if (!skipIntroEnabled) {
+                skipIntroFetchJob?.cancel()
+                skipIntroFetchJob = null
+                skipIntroFetchedKey = null
                 if (skipIntervals.isNotEmpty() || _uiState.value.activeSkipInterval != null) {
                     skipIntervals = emptyList()
                     apiSkipIntervals = emptyList()
@@ -678,11 +681,12 @@ internal fun PlayerRuntimeController.fetchSkipIntervals(id: String?, season: Int
         val key = "movie:$id:$effectiveId"
         if (skipIntroFetchedKey == key) return
         skipIntroFetchedKey = key
-        scope.launch {
+        skipIntroFetchJob?.cancel()
+        skipIntroFetchJob = scope.launch {
             val api = withTimeoutOrNull(15_000L) {
                 skipIntroRepository.getMovieSkipIntervals(id, effectiveId)
             } ?: emptyList()
-            setApiSkipIntervals(api)
+            if (skipIntroEnabled && skipIntroFetchedKey == key) setApiSkipIntervals(api)
         }
         return
     }
@@ -701,11 +705,12 @@ internal fun PlayerRuntimeController.fetchSkipIntervals(id: String?, season: Int
         if (skipIntroFetchedKey == key) return
         skipIntroFetchedKey = key
         val imdbId = id?.takeIf { it.startsWith("tt") } ?: metaImdbId
-        scope.launch {
+        skipIntroFetchJob?.cancel()
+        skipIntroFetchJob = scope.launch {
             val api = withTimeoutOrNull(15_000L) {
                 skipIntroRepository.getSkipIntervalsForMal(malId, malEpisode, imdbId = imdbId, imdbSeason = season, imdbEpisode = episode)
             } ?: emptyList()
-            setApiSkipIntervals(api)
+            if (skipIntroEnabled && skipIntroFetchedKey == key) setApiSkipIntervals(api)
         }
         return
     }
@@ -719,27 +724,34 @@ internal fun PlayerRuntimeController.fetchSkipIntervals(id: String?, season: Int
         if (skipIntroFetchedKey == key) return
         skipIntroFetchedKey = key
         val imdbId = id?.takeIf { it.startsWith("tt") } ?: metaImdbId
-        scope.launch {
+        skipIntroFetchJob?.cancel()
+        skipIntroFetchJob = scope.launch {
             val api = withTimeoutOrNull(15_000L) {
                 skipIntroRepository.getSkipIntervalsForKitsu(kitsuId, kitsuEpisode, imdbId = imdbId, imdbSeason = season, imdbEpisode = episode)
             } ?: emptyList()
-            setApiSkipIntervals(api)
+            if (skipIntroEnabled && skipIntroFetchedKey == key) setApiSkipIntervals(api)
         }
         return
     }
 
-    val imdbId = effectiveId.split(":").firstOrNull()?.takeIf { it.startsWith("tt") } ?: return
-    if (season == null || episode == null) return
+    val directImdbId = effectiveId.substringBefore(':').takeIf { it.matches(Regex("tt[0-9]+")) } ?: metaImdbId
+    val tmdbId = listOf(effectiveId, id).firstNotNullOfOrNull { value ->
+        value.takeIf { it.startsWith("tmdb:") }?.split(':')?.getOrNull(1)?.toIntOrNull()
+    }
+    if (season == null || episode == null || (directImdbId == null && tmdbId == null)) return
 
-    val key = "$imdbId:$season:$episode"
+    val key = "${directImdbId ?: "tmdb:$tmdbId"}:$season:$episode"
     if (skipIntroFetchedKey == key) return
     skipIntroFetchedKey = key
 
-    scope.launch {
+    skipIntroFetchJob?.cancel()
+
+    skipIntroFetchJob = scope.launch {
         val api = withTimeoutOrNull(15_000L) {
-            skipIntroRepository.getSkipIntervals(imdbId, season, episode)
+            val imdbId = directImdbId ?: tmdbId?.let { tmdbService.tmdbToImdb(it, "tv")?.takeIf { mapped -> mapped.matches(Regex("tt[0-9]+")) } }
+                if (imdbId == null) emptyList() else skipIntroRepository.getSkipIntervals(imdbId, season, episode)
         } ?: emptyList()
-        setApiSkipIntervals(api)
+        if (skipIntroEnabled && skipIntroFetchedKey == key) setApiSkipIntervals(api)
     }
 }
 

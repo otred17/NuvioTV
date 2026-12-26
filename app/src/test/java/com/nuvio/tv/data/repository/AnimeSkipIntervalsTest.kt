@@ -119,4 +119,11 @@ class AnimeSkipIntervalsTest {
     fun `no usable entry gives no segments`() {
         assertTrue(listOf(ep(ts(22.0, "Intro")), ep()).bestAnimeSkipIntervals().isEmpty())
     }
+    @Test
+    fun `invalid opening timing cannot skip an episode`() {
+        assertTrue(!SkipInterval(0.0, 1200.0, "intro", "test").isUsableSkipInterval())
+        assertTrue(!SkipInterval(Double.NaN, 90.0, "intro", "test").isUsableSkipInterval())
+        assertTrue(SkipInterval(10.0, 100.0, "intro", "test").isUsableSkipInterval())
+        assertTrue(SkipInterval(1300.0, Double.MAX_VALUE, "ed", "test").isUsableSkipInterval())
+    }
 }

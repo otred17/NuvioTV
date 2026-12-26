@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   full-debug-build:
-    name: Compile and test Filmr without APK
+    name: Compile and test Filmr on limited-memory emulator
     runs-on: ubuntu-latest
 
     steps:
@@ -89,9 +89,61 @@ jobs:
           python3 native/usenet/scripts/fetch_prebuilts.py
           python3 native/usenet/scripts/check_prebuilts.py
 
-      - name: Compile and run regression tests (no APK)
+      - name: Compile and run regression tests
         env:
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
           MAL_CLIENT_ID: ${{ secrets.MAL_CLIENT_ID || '297c5f132af2658e8d2c99f0d189c1e4' }}
-        run: ./gradlew :app:testFullDebugUnitTest --tests 'com.nuvio.tv.core.poster.TitleArtworkStoreTest' --tests 'com.nuvio.tv.core.mal.MalCatalogPolicyTest' --tests 'com.nuvio.tv.core.tmdb.ArabicPosterSelectionTest' --tests 'com.nuvio.tv.core.tmdb.MetaPreviewEnricherTest' --tests 'com.nuvio.tv.core.tmdb.TmdbMetadataServiceTest' --tests 'com.nuvio.tv.core.streams.MediaQualityParserTest' --tests 'com.nuvio.tv.core.streams.StreamQualityOrderingTest' --tests 'com.nuvio.tv.core.mal.TmdbDiscoveryCatalogTest' --tests 'com.nuvio.tv.core.poster.ArtworkGalleryFilterTest' --tests 'com.nuvio.tv.core.poster.TitlePlaybackArtworkTest' --tests 'com.nuvio.tv.core.torrent.TorrentMagnetTest' --tests 'com.nuvio.tv.core.translate.CatalogTitleTranslationTest' --tests 'com.nuvio.tv.data.local.CloudStreamAutomaticRestoreTest' --tests 'com.nuvio.tv.data.repository.OfficialTurkishCatalogTest' --tests 'com.nuvio.tv.ui.screens.player.ChapterSkipIntervalsTest' --tests 'com.nuvio.tv.ui.screens.player.TurkishPlaybackPreferencesTest' --tests 'com.nuvio.tv.core.plugin.PluginManagerRefreshTest' --tests 'com.nuvio.tv.core.plugin.cloudstream.CloudStreamCatalogMatcherTest' --tests 'com.nuvio.tv.core.plugin.cloudstream.CloudStreamPartialPolicyTest' --tests 'com.nuvio.tv.core.plugin.cloudstream.TurkishCatalogMatchingTest' --tests 'com.nuvio.tv.core.torrent.TorrentEngineConfigTest' --tests 'com.nuvio.tv.ui.screens.player.NuvioExoPlayerPerformanceHelperTest' --tests 'com.nuvio.tv.ui.screens.player.SkipIntroVisibilityRulesTest' --tests 'com.nuvio.tv.ui.screens.home.HomeCatalogVisibilityTest' -PfilmrEmulatorAbi=true -Pdebuggable=true --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=768m" -Dkotlin.compiler.execution.strategy=in-process --build-cache --stacktrace
+        run: ./gradlew :app:testFullDebugUnitTest --tests 'com.nuvio.tv.data.repository.AnimeSkipIntervalsTest' --tests 'com.nuvio.tv.core.poster.TitleArtworkStoreTest' --tests 'com.nuvio.tv.core.mal.MalCatalogPolicyTest' --tests 'com.nuvio.tv.core.tmdb.ArabicPosterSelectionTest' --tests 'com.nuvio.tv.core.tmdb.MetaPreviewEnricherTest' --tests 'com.nuvio.tv.core.tmdb.TmdbMetadataServiceTest' --tests 'com.nuvio.tv.core.streams.MediaQualityParserTest' --tests 'com.nuvio.tv.core.streams.StreamQualityOrderingTest' --tests 'com.nuvio.tv.core.mal.TmdbDiscoveryCatalogTest' --tests 'com.nuvio.tv.core.poster.ArtworkGalleryFilterTest' --tests 'com.nuvio.tv.core.poster.TitlePlaybackArtworkTest' --tests 'com.nuvio.tv.core.torrent.TorrentMagnetTest' --tests 'com.nuvio.tv.core.translate.CatalogTitleTranslationTest' --tests 'com.nuvio.tv.data.local.CloudStreamAutomaticRestoreTest' --tests 'com.nuvio.tv.data.repository.OfficialTurkishCatalogTest' --tests 'com.nuvio.tv.ui.screens.player.ChapterSkipIntervalsTest' --tests 'com.nuvio.tv.ui.screens.player.TurkishPlaybackPreferencesTest' --tests 'com.nuvio.tv.core.plugin.PluginManagerRefreshTest' --tests 'com.nuvio.tv.core.plugin.cloudstream.CloudStreamCatalogMatcherTest' --tests 'com.nuvio.tv.core.plugin.cloudstream.CloudStreamPartialPolicyTest' --tests 'com.nuvio.tv.core.plugin.cloudstream.TurkishCatalogMatchingTest' --tests 'com.nuvio.tv.core.torrent.TorrentEngineConfigTest' --tests 'com.nuvio.tv.ui.screens.player.NuvioExoPlayerPerformanceHelperTest' --tests 'com.nuvio.tv.ui.screens.player.SkipIntroVisibilityRulesTest' --tests 'com.nuvio.tv.ui.screens.home.HomeCatalogVisibilityTest' -PfilmrEmulatorAbi=true -Pdebuggable=true --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=768m" -Dkotlin.compiler.execution.strategy=in-process --build-cache --stacktrace
+
+
+      - name: Set up emulator tools
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools emulator system-images;android-30;google_apis;x86_64'
+
+      - name: Generate silent playback fixture
+        run: |
+          mkdir -p app/src/androidTest/assets
+          printf '%s' 'AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAezbW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAAH0AAAQAAAQAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAABt50cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAABAAAAAAAAH0AAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAUAAAAC0AAAAAAAkZWR0cwAAABxlbHN0AAAAAAAAAAEAAB9AAAAIAAABAAAAAAZWbWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAAAwAAABgABVxAAAAAAALWhkbHIAAAAAAAAAAHZpZGUAAAAAAAAAAAAAAABWaWRlb0hhbmRsZXIAAAAGAW1pbmYAAAAUdm1oZAAAAAEAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAABcFzdGJsAAAAwXN0c2QAAAAAAAAAAQAAALFhdmMxAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAUAAtABIAAAASAAAAAAAAAABFUxhdmM2MS4xOS4xMDEgbGlieDI2NAAAAAAAAAAAAAAAGP//AAAAN2F2Y0MBZAAM/+EAGmdkAAys2UFBn58BEAAAAwAQAAADAYDxQplgAQAGaOvjyyLA/fj4AAAAABBwYXNwAAAAAQAAAAEAAAAUYnRydAAAAAAAAAjfAAAAAAAAABhzdHRzAAAAAAAAAAEAAABgAAAEAAAAABRzdHNzAAAAAAAAAAEAAAABAAADCGN0dHMAAAAAAAAAXwAAAAEAAAgAAAAAAQAAFAAAAAABAAAIAAAAAAEAAAAAAAAAAQAABAAAAAABAAAUAAAAAAEAAAgAAAAAAQAAAAAAAAABAAAEAAAAAAEAABQAAAAAAQAACAAAAAABAAAAAAAAAAEAAAQAAAAAAQAAFAAAAAABAAAIAAAAAAEAAAAAAAAAAQAABAAAAAABAAAUAAAAAAEAAAgAAAAAAQAAAAAAAAABAAAEAAAAAAEAABQAAAAAAQAACAAAAAABAAAAAAAAAAEAAAQAAAAAAQAAFAAAAAABAAAIAAAAAAEAAAAAAAAAAQAABAAAAAABAAAUAAAAAAEAAAgAAAAAAQAAAAAAAAABAAAEAAAAAAEAABQAAAAAAQAACAAAAAABAAAAAAAAAAEAAAQAAAAAAQAAFAAAAAABAAAIAAAAAAEAAAAAAAAAAQAABAAAAAABAAAUAAAAAAEAAAgAAAAAAQAAAAAAAAABAAAEAAAAAAEAABQAAAAAAQAACAAAAAABAAAAAAAAAAEAAAQAAAAAAQAAFAAAAAABAAAIAAAAAAEAAAAAAAAAAQAABAAAAAABAAAUAAAAAAEAAAgAAAAAAQAAAAAAAAABAAAEAAAAAAEAABQAAAAAAQAACAAAAAABAAAAAAAAAAEAAAQAAAAAAQAAFAAAAAABAAAIAAAAAAEAAAAAAAAAAQAABAAAAAABAAAUAAAAAAEAAAgAAAAAAQAAAAAAAAABAAAEAAAAAAEAABQAAAAAAQAACAAAAAABAAAAAAAAAAEAAAQAAAAAAQAAFAAAAAABAAAIAAAAAAEAAAAAAAAAAQAABAAAAAABAAAUAAAAAAEAAAgAAAAAAQAAAAAAAAABAAAEAAAAAAEAABQAAAAAAQAACAAAAAABAAAAAAAAAAEAAAQAAAAAAQAAFAAAAAABAAAIAAAAAAEAAAAAAAAAAQAABAAAAAABAAAUAAAAAAEAAAgAAAAAAQAAAAAAAAABAAAEAAAAAAEAABAAAAAAAgAABAAAAAAcc3RzYwAAAAAAAAABAAAAAQAAAGAAAAABAAABlHN0c3oAAAAAAAAAAAAAAGAAAAL2AAAAEQAAAA0AAAANAAAADQAAABcAAAAPAAAADQAAAA0AAAAXAAAADwAAAA0AAAANAAAAFwAAAA8AAAANAAAADQAAABcAAAAPAAAADQAAAA0AAAAXAAAADwAAAA0AAAANAAAAFwAAAA8AAAANAAAADQAAABcAAAAPAAAADQAAAA0AAAAXAAAADwAAAA0AAAANAAAAFwAAAA8AAAANAAAADQAAABcAAAAPAAAADQAAAA0AAAAXAAAADwAAAA0AAAANAAAAFwAAAA8AAAANAAAADQAAABcAAAAPAAAADQAAAA0AAAAXAAAADwAAAA0AAAANAAAAFwAAAA8AAAANAAAADQAAABcAAAAPAAAADQAAAA0AAAAXAAAADwAAAA0AAAANAAAAFwAAAA8AAAANAAAADQAAABcAAAAPAAAADQAAAA0AAAAXAAAADwAAAA0AAAANAAAAFwAAAA8AAAANAAAADQAAABYAAAAPAAAADQAAAA0AAAAWAAAADwAAAA0AAAAUc3RjbwAAAAAAAAABAAAH4wAAAGF1ZHRhAAAAWW1ldGEAAAAAAAAAIWhkbHIAAAAAAAAAAG1kaXJhcHBsAAAAAAAAAAAAAAAALGlsc3QAAAAkqXRvbwAAABxkYXRhAAAAAQAAAABMYXZmNjEuNy4xMDMAAAAIZnJlZQAACOdtZGF0AAACrgYF//+q3EXpvebZSLeWLNgg2SPu73gyNjQgLSBjb3JlIDE2NCByMzEwOCAzMWUxOWY5IC0gSC4yNjQvTVBFRy00IEFWQyBjb2RlYyAtIENvcHlsZWZ0IDIwMDMtMjAyMyAtIGh0dHA6Ly93d3cudmlkZW9sYW4ub3JnL3gyNjQuaHRtbCAtIG9wdGlvbnM6IGNhYmFjPTEgcmVmPTMgZGVibG9jaz0xOjA6MCBhbmFseXNlPTB4MzoweDExMyBtZT1oZXggc3VibWU9NyBwc3k9MSBwc3lfcmQ9MS4wMDowLjAwIG1peGVkX3JlZj0xIG1lX3JhbmdlPTE2IGNocm9tYV9tZT0xIHRyZWxsaXM9MSA4eDhkY3Q9MSBjcW09MCBkZWFkem9uZT0yMSwxMSBmYXN0X3Bza2lwPTEgY2hyb21hX3FwX29mZnNldD0tMiB0aHJlYWRzPTYgbG9va2FoZWFkX3RocmVhZHM9MSBzbGljZWRfdGhyZWFkcz0wIG5yPTAgZGVjaW1hdGU9MSBpbnRlcmxhY2VkPTAgYmx1cmF5X2NvbXBhdD0wIGNvbnN0cmFpbmVkX2ludHJhPTAgYmZyYW1lcz0zIGJfcHlyYW1pZD0yIGJfYWRhcHQ9MSBiX2JpYXM9MCBkaXJlY3Q9MSB3ZWlnaHRiPTEgb3Blbl9nb3A9MCB3ZWlnaHRwPTIga2V5aW50PTI1MCBrZXlpbnRfbWluPTEyIHNjZW5lY3V0PTQwIGludHJhX3JlZnJlc2g9MCByY19sb29rYWhlYWQ9NDAgcmM9Y3JmIG1idHJlZT0xIGNyZj0yMy4wIHFjb21wPTAuNjAgcXBtaW49MCBxcG1heD02OSBxcHN0ZXA9NCBpcF9yYXRpbz0xLjQwIGFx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' | base64 -d > app/src/androidTest/assets/filmr-playback-fixture.mp4
+          test "$(wc -c < app/src/androidTest/assets/filmr-playback-fixture.mp4)" -eq 4290
+
+
+      - name: Start controlled BitTorrent fixture peer
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y python3-libtorrent
+          /usr/bin/python3 .github/scripts/filmr-torrent-fixture.py app/src/androidTest/assets > "$RUNNER_TEMP/torrent-fixture.log" 2>&1 &
+          timeout 45 bash -c 'until test -s app/src/androidTest/assets/filmr-test-magnet.txt; do sleep 1; done'
+
+      - name: Build test-only APKs
+        env:
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+          MAL_CLIENT_ID: ${{ secrets.MAL_CLIENT_ID || '297c5f132af2658e8d2c99f0d189c1e4' }}
+        run: ./gradlew :app:assembleFullDebug :app:assembleFullDebugAndroidTest -PfilmrEmulatorAbi=true -Pdebuggable=true --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=768m" -Dkotlin.compiler.execution.strategy=in-process --build-cache --stacktrace
+
+      - name: Test actual Filmr media playback on emulator
+        timeout-minutes: 35
+        run: |
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/filmr-avds"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -n filmr-test -p "$ANDROID_AVD_HOME/filmr-test.avd" -k "system-images;android-30;google_apis;x86_64" --force
+          printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-30\n' "$ANDROID_AVD_HOME/filmr-test.avd" > "$ANDROID_AVD_HOME/filmr-test.ini"
+          ACCEL=off
+          if [ -e /dev/kvm ]; then
+            sudo chmod 0666 /dev/kvm
+            if [ -r /dev/kvm ] && [ -w /dev/kvm ]; then ACCEL=auto; fi
+          fi
+          emulator -avd filmr-test -accel "$ACCEL" -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -memory 1536 -cores 2 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          timeout 900 adb wait-for-device
+          timeout 900 bash -c 'until [[ $(adb shell getprop sys.boot_completed | tr -d "\r") = 1 ]]; do sleep 5; done'
+          adb shell input keyevent 82
+          APP=$(find app/build/outputs/apk/full/debug -name '*x86_64*.apk' -print -quit)
+          TEST=$(find app/build/outputs/apk/androidTest -name '*.apk' -print -quit)
+          test -n "$APP" && test -n "$TEST"
+          adb install -r "$APP"
+          adb install -r "$TEST"
+          TARGET=$("$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/aapt" dump badging "$TEST" | awk -F"'" '/^package: name=/{print $2; exit}')
+          timeout 390 adb shell am instrument -w -r -e class com.nuvio.tv.ui.screens.player.FilmrPlaybackRegressionTest "$TARGET/androidx.test.runner.AndroidJUnitRunner" | tee "$RUNNER_TEMP/playback.log"
+          grep -q 'OK (2 tests)' "$RUNNER_TEMP/playback.log"
 

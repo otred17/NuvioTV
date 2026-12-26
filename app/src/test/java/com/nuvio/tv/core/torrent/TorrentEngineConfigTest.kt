@@ -213,4 +213,12 @@ class TorrentEngineConfigTest {
     private companion object {
         const val TORRENT_ID = "0123456789abcdef0123456789abcdef01234567"
     }
+    @Test
+    fun `low memory telemetry polling remains bounded`() {
+        val gib = 1024L * 1024 * 1024
+        assertEquals(500L, torrentStatsPollingIntervalMs(gib, false))
+        assertEquals(500L, torrentStatsPollingIntervalMs(2 * gib, false))
+        assertEquals(500L, torrentStatsPollingIntervalMs(8 * gib, true))
+        assertEquals(250L, torrentStatsPollingIntervalMs(4 * gib, false))
+    }
 }

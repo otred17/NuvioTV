@@ -40,7 +40,6 @@ class TorrentService @Inject constructor(
     companion object {
         private const val TAG = "TorrentService"
         private const val SAMPLE_INTERVAL_MS = 1_000L
-        private const val STATS_INTERVAL_MS = 250L
     }
 
     private data class EngineConfigurationKey(
@@ -60,6 +59,12 @@ class TorrentService @Inject constructor(
     val cacheState: StateFlow<TorrentCacheState> = _cacheState.asStateFlow()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val statsIntervalMs by lazy {
+        val manager = context.getSystemService(ActivityManager::class.java)
+        val info = ActivityManager.MemoryInfo()
+        manager?.getMemoryInfo(info)
+        torrentStatsPollingIntervalMs(info.totalMem, manager?.isLowRamDevice ?: true)
+    }
 
     private val lifecycleLock = Any()
     private val startMutex = Mutex()
@@ -496,7 +501,7 @@ class TorrentService @Inject constructor(
                         )
                     }
                 }
-                delay(STATS_INTERVAL_MS)
+                delay(statsIntervalMs)
             }
         }
     }
