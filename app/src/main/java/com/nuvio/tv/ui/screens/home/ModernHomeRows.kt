@@ -161,7 +161,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.debounce
 
 private const val MODERN_HORIZONTAL_FOCUS_DEBOUNCE_MS = 140L
-private const val POSTER_PREFETCH_DISTANCE = 1
+private const val POSTER_PREFETCH_DISTANCE = 3
 private const val NESTED_PREFETCH_COUNT = 2
 
 internal val LocalVerticalRowsScrolling = compositionLocalOf<State<Boolean>> { mutableStateOf(false) }
@@ -682,14 +682,14 @@ internal fun ModernRowSection(
                 snapshotFlow {
                     val layoutInfo = rowListState.layoutInfo
                     val total = layoutInfo.totalItemsCount
-                    val lastVisible = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-                    lastVisible to total
+                    val lastVisible = layoutInfo.visibleItemsInfo.maxOfOrNull { it.index } ?: -1
+                    Triple(lastVisible, total, isActiveRow())
                 }
                     .distinctUntilChanged()
-                    .collect { (lastVisible, total) ->
-                        if (total <= 0) return@collect
+                    .collect { (lastVisible, total, active) ->
+                        if (total <= 0 || !active || lastVisible < 0) return@collect
                         val rowState = currentRowState.value
-                        val isNearEnd = lastVisible >= total - 4
+                        val isNearEnd = lastVisible >= total - 8
                         if (!isNearEnd) {
                             loadMoreRequestedTotals.remove(rowState.key)
                             return@collect
@@ -810,7 +810,7 @@ internal fun ModernRowSection(
             // Prefetch just beyond the currently visible cards (avoids duplicating decodes
             // for index 0..lastVisible that are already loading on screen).
             snapshotFlow {
-                rowListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+                rowListState.layoutInfo.visibleItemsInfo.maxOfOrNull { it.index } ?: -1
             }
                 .distinctUntilChanged()
                 .collect { lastVisibleIndex ->

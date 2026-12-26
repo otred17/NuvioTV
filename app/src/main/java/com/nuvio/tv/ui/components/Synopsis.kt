@@ -83,7 +83,8 @@ fun SynopsisDescription(
     upFocusRequester: FocusRequester? = null,
     downFocusRequester: FocusRequester? = null,
     onFocused: () -> Unit = {},
-    onTruncationChanged: (Boolean) -> Unit = {}
+    onTruncationChanged: (Boolean) -> Unit = {},
+    outlined: Boolean = false
 ) {
     var isFocused by remember { mutableStateOf(false) }
     val interactionSource = remember { MutableInteractionSource() }
@@ -164,7 +165,8 @@ fun SynopsisDescription(
                 }
             )
         ) {
-            Text(
+            HeroOutlinedText(
+                    outlined = outlined,
                 text = translatedDescription,
                 style = textStyle,
                 color = NuvioTheme.colors.TextPrimary,
@@ -172,7 +174,8 @@ fun SynopsisDescription(
                 overflow = TextOverflow.Ellipsis
             )
             if (isTruncated) {
-                Text(
+                HeroOutlinedText(
+                    outlined = outlined,
                     text = stringResource(R.string.hero_synopsis_read_more),
                     style = MaterialTheme.typography.labelMedium,
                     color = if (isFocused) {

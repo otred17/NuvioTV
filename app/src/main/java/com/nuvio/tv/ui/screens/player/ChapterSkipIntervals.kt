@@ -68,6 +68,7 @@ internal object ChapterSkipIntervals {
             // Post-credits scenes are classified but excluded from skip intervals.
             if (type == ChapterType.POST_CREDITS) return@mapNotNull null
             val skipType = type.skipIntervalType
+            if (c.chapter.startMs < 0 || c.endMs > durationMs || c.endMs <= c.chapter.startMs) return@mapNotNull null
             val startSec = c.chapter.startMs / 1000.0
             val endSec = c.endMs / 1000.0
             val duration = endSec - startSec
@@ -87,7 +88,8 @@ internal object ChapterSkipIntervals {
         // Check post-credits first (before credits pattern would match)
         if (POST_CREDITS_PATTERN.containsMatchIn(title)) return ChapterType.POST_CREDITS
         if (OPENING_PATTERN.matches(title) || title.trim().lowercase(java.util.Locale.ROOT) in setOf(
-            "المقدمة", "مقدمة", "شارة البداية", "تتر البداية", "açılış jeneriği", "jenerik", "オープニング"
+            "المقدمة", "مقدمة", "شارة البداية", "تتر البداية", "açılış jeneriği", "jenerik", "オープニング",
+            "opening titles", "intro credits", "opening theme song", "オープニングテーマ", "片头", "片頭", "вступительные титры"
         )) return ChapterType.OPENING
         if (ENDING_PATTERN.matches(title)) return ChapterType.ENDING
         if (CREDITS_PATTERN.matches(title)) return ChapterType.ENDING

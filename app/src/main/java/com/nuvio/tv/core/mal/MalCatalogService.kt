@@ -370,7 +370,9 @@ class MalCatalogService @Inject constructor(
                 try {
                     val nativeMalId = meta.id.takeIf { it.startsWith("mal:") }
                         ?.substringAfter("mal:")?.toIntOrNull()
-                    val imdb = meta.imdbId ?: meta.id.takeIf { it.startsWith("tt") }
+                    val imdb = meta.imdbId?.takeIf { it.startsWith("tt") } ?: meta.id.takeIf { it.startsWith("tt") }
+                        ?: if (meta.id.startsWith("tmdb:")) meta.id.substringAfter("tmdb:").toIntOrNull()
+                            ?.let { tmdbService.tmdbToImdb(it, meta.apiType) } else null
                     val ids = if (nativeMalId != null) null else imdb?.let { simklResolver.resolveIds("imdb", it) }
                     if (nativeMalId == null && ids?.type != "anime") return@withTimeoutOrNull meta
                     val malId = nativeMalId ?: ids?.mal?.toIntOrNull() ?: return@withTimeoutOrNull meta

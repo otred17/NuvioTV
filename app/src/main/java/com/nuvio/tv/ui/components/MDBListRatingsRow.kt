@@ -27,7 +27,8 @@ fun MDBListRatingsRow(
     modifier: Modifier = Modifier,
     maxItems: Int = Int.MAX_VALUE,
     order: List<String> = MDBListSettings.DEFAULT_RATING_ORDER,
-    iconSize: Dp = NuvioTheme.spacing.xl
+    iconSize: Dp = NuvioTheme.spacing.xl,
+    outlined: Boolean = false
 ) {
     val orderedProviders = remember(ratings, maxItems, order) {
         order.filter { provider -> getRatingValue(ratings, provider) != null }
@@ -41,7 +42,7 @@ fun MDBListRatingsRow(
     ) {
         orderedProviders.forEach { provider ->
             val rating = getRatingValue(ratings, provider) ?: return@forEach
-            RatingBadge(provider = provider, rating = rating, ratings = ratings, iconSize = iconSize)
+            RatingBadge(provider = provider, rating = rating, ratings = ratings, iconSize = iconSize, outlined = outlined)
         }
     }
 }
@@ -51,7 +52,8 @@ private fun RatingBadge(
     provider: String,
     rating: Double,
     ratings: MDBListRatings,
-    iconSize: Dp = NuvioTheme.spacing.xl
+    iconSize: Dp = NuvioTheme.spacing.xl,
+    outlined: Boolean = false
 ) {
     val squareIconSize = iconSize * 0.75f
 
@@ -91,7 +93,8 @@ private fun RatingBadge(
             modifier = Modifier.size(if (provider == "imdb") iconSize else squareIconSize),
             contentScale = ContentScale.Fit
         )
-        Text(
+        HeroOutlinedText(
+            outlined = outlined,
             text = formatMDBListRating(provider, rating),
             style = MaterialTheme.typography.labelMedium,
             color = NuvioTheme.extendedColors.textSecondary

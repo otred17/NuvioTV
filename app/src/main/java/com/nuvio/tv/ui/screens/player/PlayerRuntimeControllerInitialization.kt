@@ -555,7 +555,7 @@ internal fun PlayerRuntimeController.initializePlayer(
             currentParallelChunkOverheadMb = parallelOverheadMb
 
             val loadControl = if (playerSettings.nuvioPerformanceModeEnabled) {
-                effectiveBackBufferDurationMs = if (isTorrentStream && !playerSettings.bufferEngineEnabled) 5_000 else NuvioExoPlayerPerformanceHelper.backBufferMs
+                effectiveBackBufferDurationMs = NuvioExoPlayerPerformanceHelper.backBufferMs
                 currentBitrateAwareLoadControl = null
                 Log.i(
                     PlayerRuntimeController.TAG,
@@ -624,7 +624,7 @@ internal fun PlayerRuntimeController.initializePlayer(
                 )
                 DefaultLoadControl.Builder()
                     .apply {
-                        if (isTorrentStream) setBufferDurationsMs(25_000, 60_000, 4_000, 10_000)
+                        if (isTorrentStream) setBufferDurationsMs(50_000, 50_000, 4_000, 8_000)
                     }
                     .setBackBuffer(1_500, /* retainBackBufferFromKeyframe = */ true)
                     .build()

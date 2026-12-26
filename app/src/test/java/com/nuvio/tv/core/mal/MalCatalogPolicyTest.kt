@@ -99,4 +99,11 @@ class MalCatalogPolicyTest {
         )
         assertTrue(configured.resources.isEmpty()) // never registered as scraper/metadata provider
     }
+    @Test fun animeIdentityWorksWithoutLocalizedGenreTags() {
+        val unclassified = preview("", emptyList())
+        for (id in listOf("mal:1", "kitsu:2", "anilist:3")) {
+            assertTrue(isKnownAnime(unclassified.copy(id = id)))
+        }
+        assertFalse(isKnownAnime(unclassified.copy(id = "tmdb:1")))
+    }
 }

@@ -233,4 +233,16 @@ class ChapterSkipIntervalsTest {
         // (1440 - 1200) = 240s = exactly at MAX_DURATION limit
         assertEquals(durationMs / 1000.0, ending!!.endTime, 0.01)
     }
+    @Test
+    fun `additional opening labels are exact and invalid bounds are rejected`() {
+        for (label in listOf("opening titles", "intro credits", "片头", "オープニングテーマ")) {
+            val intervals = ChapterSkipIntervals.fromChapters(chapters(
+                0L to "Scene", 60_000L to label, 150_000L to "Episode"
+            ), durationMs)
+            assertEquals(60.0, intervals.single { it.type == "intro" }.startTime, 0.01)
+        }
+        assertTrue(ChapterSkipIntervals.fromChapters(listOf(
+            PlayerChapter(-10_000L, "OP"), PlayerChapter(90_000L, "Episode")
+        ), durationMs).isEmpty())
+    }
 }

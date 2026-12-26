@@ -158,8 +158,7 @@ class StreamRepositoryImpl @Inject constructor(
                     } else {
                         serverStreams.sources(type, videoId, season, episode, forceRefresh,
                             sourceConfiguration.debridSettings) + if (!isNativeServerRequest && !preferredPluginOnly) {
-                            WebsiteStreams.sources(sourceConfiguration.websites, type, videoId) +
-                                OfficialTurkishSources.sources(context, type, videoId, season, episode)
+                            WebsiteStreams.sources(sourceConfiguration.websites, type, videoId)
                         } else emptyList()
                     },
                     priorityBingeGroup = priorityBingeGroup,

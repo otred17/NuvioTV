@@ -108,6 +108,8 @@ class MetaPreviewEnricher @Inject constructor(
             )
         }
 
+        if (com.nuvio.tv.core.mal.isKnownAnime(item)) return@coroutineScope enriched
+
         if (settings.useBasicInfo) {
             enriched = enriched.copy(
                 name = enrichment.localizedTitle ?: enriched.name,

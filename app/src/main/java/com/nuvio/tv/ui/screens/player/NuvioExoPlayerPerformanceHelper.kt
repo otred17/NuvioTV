@@ -288,7 +288,7 @@ object NuvioExoPlayerPerformanceHelper {
             }
             val allocator = DefaultAllocator(true, DEFAULT_NUVIO_ALLOCATOR_SEGMENT_SIZE, 0, enabled)
             liveAllocator = allocator
-            val resolvedBackBufferMs = if (torrent) 5_000 else backBufferMs.coerceAtLeast(0)
+            val resolvedBackBufferMs = backBufferMs.coerceAtLeast(0)
             android.util.Log.i(
                 "ExoPerformance",
                 "buildLoadControl: targetBufferSizeMb=$targetBufferSizeMb, chunkOverheadMb=$chunkOverheadMb, effectiveTargetBufferMb=$effectiveTargetBufferMb, targetBytes=$targetBufferBytes, backBufferMs=$resolvedBackBufferMs"
@@ -297,10 +297,10 @@ object NuvioExoPlayerPerformanceHelper {
                 .setAllocator(allocator)
                 .setTargetBufferBytes(targetBufferBytes)
                 .setBufferDurationsMs(
-                    if (torrent) 25_000 else minBufferMs,
-                    if (torrent) 60_000 else maxBufferMs,
-                    if (torrent) 4_000 else bufferForPlaybackMs,
-                    if (torrent) 10_000 else bufferForPlaybackAfterRebufferMs
+                    minBufferMs,
+                    maxBufferMs,
+                    if (torrent) 4_000.coerceAtMost(minBufferMs) else bufferForPlaybackMs,
+                    if (torrent) 8_000.coerceAtMost(minBufferMs) else bufferForPlaybackAfterRebufferMs
                 )
                 // The byte target has to gate everything the allocator holds, or the back buffer
                 // is charged on top of it and the configured size is not a limit at all.

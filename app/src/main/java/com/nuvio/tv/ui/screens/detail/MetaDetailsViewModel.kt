@@ -1737,7 +1737,8 @@ class MetaDetailsViewModel @Inject constructor(
             ?: return meta
 
         val isSeries = isSeriesLikeType(meta.apiType)
-        val needsEpisodes = (settings.useEpisodes || settings.useSeasonPosters) && isSeries
+        val anime = com.nuvio.tv.core.mal.isKnownAnime(meta)
+        val needsEpisodes = !anime && (settings.useEpisodes || settings.useSeasonPosters) && isSeries
 
         // Fetch main enrichment and episode enrichment in parallel.
         val (enrichment, episodeMap) = coroutineScope {
@@ -1769,6 +1770,9 @@ class MetaDetailsViewModel @Inject constructor(
                 logo = enrichment.logo ?: updated.logo
             )
         }
+
+        // Artwork is independent of the MAL episode identity and is retained.
+        if (anime) return updated
 
         if (enrichment != null && settings.useBasicInfo) {
             updated = updated.copy(

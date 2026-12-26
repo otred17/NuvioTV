@@ -44,8 +44,10 @@ private val animeGenreTags = setOf("anime", "أنمي", "انمي", "أنيمي"
 private val animationGenreTags = setOf("animation", "رسوم متحركة", "الرسوم المتحركة", "رسوم متحرّكة")
 private val japaneseCountryTags = setOf("jp", "japan", "اليابان", "يابان")
 
-internal fun isKnownAnime(item: MetaPreview): Boolean = isKnownAnime(item.rawType, item.genres, item.country, item.language)
-internal fun isKnownAnime(item: Meta): Boolean = item.id.startsWith("mal:") || isKnownAnime(item.rawType, item.genres, item.country, item.language)
+private fun isNativeAnimeId(id: String): Boolean = id.substringBefore(':').lowercase(Locale.ROOT) in setOf("mal", "kitsu", "anilist") && ':' in id
+
+internal fun isKnownAnime(item: MetaPreview): Boolean = isNativeAnimeId(item.id) || isKnownAnime(item.rawType, item.genres, item.country, item.language)
+internal fun isKnownAnime(item: Meta): Boolean = isNativeAnimeId(item.id) || isKnownAnime(item.rawType, item.genres, item.country, item.language)
 private fun isKnownAnime(rawType: String, tags: List<String>, countryValue: String?, language: String?): Boolean {
     if (rawType.equals("anime", true)) return true
     val genres = tags.map { it.trim().lowercase(Locale.ROOT) }.toSet()

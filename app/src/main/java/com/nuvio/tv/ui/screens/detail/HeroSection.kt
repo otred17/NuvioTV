@@ -46,15 +46,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
@@ -91,6 +86,7 @@ import com.nuvio.tv.domain.model.isSeriesWithWatchableEpisodes
 import com.nuvio.tv.domain.model.isWatchedAsOneItem
 import com.nuvio.tv.ui.components.ImdbRatingSourceLabel
 import com.nuvio.tv.ui.components.MDBListRatingsRow
+import com.nuvio.tv.ui.components.HeroOutlinedText
 import com.nuvio.tv.ui.components.SynopsisDescription
 import com.nuvio.tv.ui.theme.NuvioTheme
 import androidx.compose.material.icons.Icons
@@ -224,7 +220,6 @@ fun HeroContentSection(
         animationSpec = tween(600),
         label = "heroHeight"
     )
-    val heroRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -235,18 +230,6 @@ fun HeroContentSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .graphicsLayer { translationY = hideSlideOffset.toPx() }
-                .drawWithCache {
-                    // Shade the text/control region, not the full hero artwork.
-                    val start = if (heroRtl) size.width else 0f
-                    val end = if (heroRtl) 0f else size.width
-                    val shade = Brush.horizontalGradient(
-                        0f to Color.Black.copy(alpha = 0.76f),
-                        0.57f to Color.Black.copy(alpha = 0.65f),
-                        0.86f to Color.Transparent,
-                        startX = start, endX = end
-                    )
-                    onDrawBehind { if (!isTrailerPlaying) drawRect(shade) }
-                }
                 .animateContentSize(
                     animationSpec = tween(600)
                 )
@@ -274,7 +257,7 @@ fun HeroContentSection(
                     enter = fadeIn(tween(NuvioMotion.tokens.durations.overlay)),
                     exit = fadeOut(tween(NuvioMotion.tokens.durations.overlay))
                 ) {
-                    Text(
+                    HeroOutlinedText(
                         text = rememberTranslatedDescription(meta.name),
                         style = MaterialTheme.typography.displayMedium,
                         color = NuvioTheme.colors.TextPrimary,
@@ -289,7 +272,7 @@ fun HeroContentSection(
                 enter = fadeIn(tween(600)),
                 exit = fadeOut(tween(300))
             ) {
-                Text(
+                HeroOutlinedText(
                     text = stringResource(R.string.hero_press_back_trailer),
                     style = MaterialTheme.typography.labelMedium,
                     color = NuvioTheme.colors.TextTertiary,
@@ -399,7 +382,7 @@ fun HeroContentSection(
 
                     // Director/Writer line above description
                     if (!creditLine.isNullOrBlank()) {
-                        Text(
+                        HeroOutlinedText(
                             text = creditLine,
                             style = MaterialTheme.typography.labelLarge.copy(
                                 textDirection = creditLine.contentTextDirection()
@@ -413,12 +396,13 @@ fun HeroContentSection(
                     }
 
                     if (mdbListRatings?.isEmpty() == false) {
-                        MDBListRatingsRow(ratings = mdbListRatings, order = mdbListRatingOrder)
+                        MDBListRatingsRow(ratings = mdbListRatings, order = mdbListRatingOrder, outlined = true)
                         Spacer(modifier = Modifier.height(14.dp))
                     }
 
                     meta.description?.let { description ->
                         SynopsisDescription(
+                            outlined = true,
                             description = com.nuvio.tv.core.translate.rememberTranslatedDescription(description),
                             onShowFullDescription = onShowFullDescription,
                             upFocusRequester = playButtonFocusRequester,
@@ -800,7 +784,7 @@ private fun MetaInfoRow(
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (meta.genres.isNotEmpty()) {
-                Text(
+                HeroOutlinedText(
                     text = rememberTranslatedDescription(genresText),
                     modifier = Modifier.weight(1f, fill = false),
                     style = MaterialTheme.typography.labelLarge,
@@ -814,7 +798,7 @@ private fun MetaInfoRow(
             }
 
             yearText?.let { year ->
-                Text(
+                HeroOutlinedText(
                     text = year,
                     style = MaterialTheme.typography.labelLarge,
                     color = NuvioTheme.extendedColors.textSecondary
@@ -835,7 +819,7 @@ private fun MetaInfoRow(
                         textColor = NuvioTheme.extendedColors.textSecondary
                     )
                     val ratingText = remember(rating) { String.format("%.1f", rating) }
-                    Text(
+                    HeroOutlinedText(
                         text = ratingText,
                         style = MaterialTheme.typography.labelLarge,
                         color = NuvioTheme.extendedColors.textSecondary
@@ -855,7 +839,7 @@ private fun MetaInfoRow(
                         contentScale = ContentScale.Fit
                     )
                     val ratingText = remember(rating) { (rating * 10).toInt().toString() }
-                    Text(
+                    HeroOutlinedText(
                         text = ratingText,
                         style = MaterialTheme.typography.labelLarge,
                         color = NuvioTheme.extendedColors.textSecondary
@@ -892,7 +876,7 @@ private fun MetaInfoRow(
                     MetaInfoDivider()
                 }
                 secondaryItems.forEachIndexed { index, value ->
-                    Text(
+                    HeroOutlinedText(
                         text = value,
                         style = MaterialTheme.typography.labelMedium,
                         color = NuvioTheme.colors.TextPrimary
@@ -920,7 +904,7 @@ private fun HeroMetaBadge(
             .padding(horizontal = NuvioTheme.spacing.sm, vertical = NuvioTheme.spacing.xs),
         contentAlignment = Alignment.Center
     ) {
-        Text(
+        HeroOutlinedText(
             text = text,
             style = MaterialTheme.typography.labelMedium,
             color = contentColor,
@@ -947,7 +931,7 @@ private fun CombinedMetaBadge(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)
     ) {
-        Text(
+        HeroOutlinedText(
             text = leftText,
             style = MaterialTheme.typography.labelMedium,
             color = leftColor,
@@ -959,7 +943,7 @@ private fun CombinedMetaBadge(
                 .height(NuvioTheme.spacing.md)
                 .background(dividerColor)
         )
-        Text(
+        HeroOutlinedText(
             text = rightText,
             style = MaterialTheme.typography.labelMedium,
             color = rightColor,
@@ -1028,7 +1012,7 @@ private fun formatRuntime(runtime: String): String? {
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun MetaInfoDivider() {
-    Text(
+    HeroOutlinedText(
         text = "•",
         style = MaterialTheme.typography.labelLarge,
         color = NuvioTheme.extendedColors.textTertiary
