@@ -470,7 +470,11 @@ internal fun PlayerRuntimeController.showStreamSourceIndicator(stream: Stream) {
 }
 
 internal fun PlayerRuntimeController.updateActiveSkipInterval(positionMs: Long) {
-    if (skipIntervals.isEmpty()) {
+    val visual = if (skipIntroEnabled && !isUsingMpvEngine() && skipIntervals.none { segmentCategory(it.type) == "opening" }) {
+        visualIntroDetector.intervalFor(currentVideoId, currentStreamUrl)
+    } else null
+    val availableIntervals = if (visual == null) skipIntervals else skipIntervals + visual
+    if (availableIntervals.isEmpty()) {
         if (_uiState.value.activeSkipInterval != null) {
             _uiState.update { it.copy(activeSkipInterval = null, skipIntervalDismissed = false) }
         }
@@ -482,7 +486,7 @@ internal fun PlayerRuntimeController.updateActiveSkipInterval(positionMs: Long) 
     // skip button to appear instead of auto-skipping.
     if (!playerSettingsInitialized) return
 
-    val active = nextActiveSkipInterval(skipIntervals, positionMs)
+    val active = nextActiveSkipInterval(availableIntervals, positionMs)
     val currentActive = _uiState.value.activeSkipInterval
 
     if (active != null) {
@@ -500,6 +504,7 @@ internal fun PlayerRuntimeController.updateActiveSkipInterval(positionMs: Long) 
         val segmentType = AutoSkipSegmentType.fromSkipIntervalType(active.type)
         val activeKey = active.autoSkipKey()
         if (
+            active.provider != VISUAL_INTRO_PROVIDER &&
             segmentType != null &&
             segmentType in autoSkipSegmentTypes &&
             activeKey !in autoSkippedIntervalKeys &&

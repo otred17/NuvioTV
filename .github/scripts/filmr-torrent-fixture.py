@@ -27,7 +27,7 @@ class Tracker(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-tracker = HTTPServer(("127.0.0.1", tracker_port), Tracker)
+tracker = HTTPServer(("0.0.0.0", tracker_port), Tracker)
 threading.Thread(target=tracker.serve_forever, daemon=True).start()
 files = lt.file_storage()
 files.add_file(fixture.name, fixture.stat().st_size)
@@ -48,8 +48,10 @@ while not handle.status().is_seeding:
 # Marker is atomically created only after seed is ready.
 marker = assets / "filmr-test-magnet.txt"
 tmp = marker.with_suffix(".tmp")
-tmp.write_text(lt.make_magnet_uri(info))
+tmp.write_text(lt.make_magnet_uri(info) + "&x.pe=10.0.2.2%3A19681")
 tmp.replace(marker)
 print("Local fixture ready", flush=True)
 while True:
-    time.sleep(10)
+    for alert in session.pop_alerts():
+        print(type(alert).__name__, alert.message(), flush=True)
+    time.sleep(2)

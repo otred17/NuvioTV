@@ -55,10 +55,16 @@ class FilmrPlaybackRegressionTest {
         val engine = NuvioEngine.create(buildTorrentEngineConfig(state, cache, false,
             TorrentProfile.BALANCED, TorrentCacheSize.MEMORY_ONLY, MinTorrentMemoryStorageBytes))
         try {
-            val route = withTimeout(90_000L) {
-                val torrentId = engine.addMagnet(magnet)
+            // Prove the emulator can reach the two fixture sockets before involving JNI.
+            for (port in listOf(19681, 19682)) {
+                java.net.Socket().use { it.connect(java.net.InetSocketAddress("10.0.2.2", port), 5_000) }
+            }
+            val torrentId = withTimeout(90_000L) { engine.addMagnet(magnet) }
+            android.util.Log.i("FilmrTorrentTest", "Magnet metadata ready")
+            val route = withTimeout(30_000L) {
                 engine.prepareStream(torrentId = torrentId, fileIndex = 0, filenameHint = "filmr-playback-fixture.mp4")
             }
+            android.util.Log.i("FilmrTorrentTest", "Native route ready")
             assertTrue("Unexpected route size", route.fileSize == 4290L)
             playAndAssert(route.url, emptyMap(), "video/mp4")
         } finally {

@@ -591,6 +591,7 @@ class PlayerRuntimeController(
     internal var pendingBackgroundCrashRecovery: Boolean = false
     internal var backgroundCrashSavedPositionMs: Long = 0L
 
+    internal val visualIntroDetector = VisualIntroDetector(context)
     internal var skipIntervals: List<SkipInterval> = emptyList()
     internal var chapterSkipIntervals: List<SkipInterval> = emptyList()
     internal var apiSkipIntervals: List<SkipInterval> = emptyList()

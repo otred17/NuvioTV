@@ -538,6 +538,7 @@ internal fun PlayerRuntimeController.startProgressUpdates() {
                     }
                 }
                 recomputeChapterSkipIntervalsIfNeeded()
+                sampleVisualIntro(player, pos)
                 updateActiveSkipInterval(pos)
                 if (!_playbackTimeline.value.isLive) {
                     evaluatePostPlayOverlayVisibility(
