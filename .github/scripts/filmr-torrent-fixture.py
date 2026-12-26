@@ -3,6 +3,7 @@ import sys
 import time
 import threading
 import struct
+import hashlib
 import socket
 from pathlib import Path
 from http.server import HTTPServer, BaseHTTPRequestHandler
@@ -40,7 +41,11 @@ files = lt.file_storage()
 files.add_file(fixture.name, fixture.stat().st_size)
 torrent = lt.create_torrent(files, 16384, flags=lt.create_torrent.v1_only)
 torrent.add_tracker(tracker_url)
-torrent.set_priv(True)
+# A private torrent disables libtorrent's ut_metadata plugin. A magnet-only
+# client cannot bootstrap it, even if TCP and the tracker work. The fixture
+# is still local-only: the seed disables DHT and discovery, and the tracker
+# advertises only the runner peer.
+torrent.set_priv(False)
 lt.set_piece_hashes(torrent, str(assets))
 info = lt.torrent_info(torrent.generate())
 session = lt.session({"listen_interfaces": f"{peer_host}:{peer_port}",
@@ -55,7 +60,75 @@ while not handle.status().is_seeding:
     if time.monotonic() > deadline:
         raise RuntimeError("Fixture failed to seed")
     time.sleep(.2)
-# Marker is atomically created only after seed is ready.
+# Verify the actual BEP 9 metadata exchange before spending time building
+# or booting Android. A TCP connection alone cannot detect a private seed.
+def verify_metadata_exchange():
+    expected_hash = bytes.fromhex(str(info.info_hash()))
+    protocol = b"\x13BitTorrent protocol"
+    reserved = b"\x00" * 5 + b"\x10" + b"\x00" * 2
+    with socket.create_connection((peer_host, peer_port), timeout=10) as sock:
+        sock.settimeout(10)
+        def read_exact(size):
+            data = bytearray()
+            while len(data) < size:
+                part = sock.recv(size - len(data))
+                if not part:
+                    raise RuntimeError("Seed closed metadata preflight connection")
+                data.extend(part)
+            return bytes(data)
+        def send_message(payload):
+            sock.sendall(struct.pack("!I", len(payload)) + payload)
+        def next_message():
+            size = struct.unpack("!I", read_exact(4))[0]
+            if size > 65536:
+                raise RuntimeError("Unexpected metadata preflight message size")
+            return read_exact(size)
+        sock.sendall(protocol + reserved + expected_hash + b"-FM0001-PREFLIGHT001")
+        handshake = read_exact(68)
+        assert handshake[:20] == protocol and handshake[28:48] == expected_hash
+        assert handshake[25] & 0x10, "Seed does not support extension protocol"
+        send_message(b"\x14\x00" + lt.bencode({b"m": {b"ut_metadata": 1}}))
+        deadline = time.monotonic() + 15
+        metadata_size = None
+        unchoked = False
+        while time.monotonic() < deadline:
+            message = next_message()
+            if message == b"\x01":
+                unchoked = True
+            elif message == b"\x00":
+                unchoked = False
+            elif message[:2] == b"\x14\x00":
+                extensions = lt.bdecode(message[2:])
+                remote_id = extensions.get(b"m", {}).get(b"ut_metadata", 0)
+                metadata_size = extensions.get(b"metadata_size", 0)
+                assert 0 < remote_id < 256, "Seed does not advertise ut_metadata"
+                assert 0 < metadata_size <= 16384, "Unexpected fixture metadata size"
+                send_message(bytes([20, remote_id]) + lt.bencode({b"msg_type": 0, b"piece": 0}))
+            elif message[:2] == b"\x14\x01" and metadata_size:
+                metadata = message[-metadata_size:]
+                header = lt.bdecode(message[2:-metadata_size])
+                assert header[b"msg_type"] == 1 and header[b"piece"] == 0
+                assert hashlib.sha1(metadata).digest() == expected_hash, "Metadata hash mismatch"
+                print("BEP9 metadata preflight passed (SHA1 verified)", flush=True)
+                # Verify the same seed transfers actual bytes, not merely metadata.
+                send_message(b"\x02")  # interested
+                deadline = time.monotonic() + 15
+                if unchoked:
+                    send_message(b"\x06" + struct.pack("!III", 0, 0, fixture.stat().st_size))
+                while time.monotonic() < deadline:
+                    reply = next_message()
+                    if reply == b"\x01":  # unchoke
+                        send_message(b"\x06" + struct.pack("!III", 0, 0, fixture.stat().st_size))
+                    elif reply[:1] == b"\x07":
+                        assert struct.unpack("!II", reply[1:9]) == (0, 0)
+                        assert reply[9:] == fixture.read_bytes(), "Fixture piece mismatch"
+                        print("BEP3 piece preflight passed (all bytes verified)", flush=True)
+                        return
+                raise RuntimeError("No verified piece response from seed")
+        raise RuntimeError("No verified metadata response from seed")
+
+verify_metadata_exchange()
+# Marker is atomically created only after seed and metadata are ready.
 marker = assets / "filmr-test-magnet.txt"
 tmp = marker.with_suffix(".tmp")
 (assets / "filmr-test-peer.txt").write_text(peer_host)

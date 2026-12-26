@@ -113,7 +113,10 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y python3-libtorrent
           /usr/bin/python3 .github/scripts/filmr-torrent-fixture.py app/src/androidTest/assets > "$RUNNER_TEMP/torrent-fixture.log" 2>&1 &
-          timeout 45 bash -c 'until test -s app/src/androidTest/assets/filmr-test-magnet.txt; do sleep 1; done'
+          SEED_PID=$!
+          timeout 60 bash -c 'until test -s app/src/androidTest/assets/filmr-test-magnet.txt; do kill -0 "$1" || exit 1; sleep 1; done' _ "$SEED_PID" || { cat "$RUNNER_TEMP/torrent-fixture.log"; exit 1; }
+          grep -F 'BEP9 metadata preflight passed' "$RUNNER_TEMP/torrent-fixture.log"
+          grep -F 'BEP3 piece preflight passed' "$RUNNER_TEMP/torrent-fixture.log"
 
       - name: Build test-only APKs
         env:
