@@ -34,6 +34,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
           T="$RUNNER_TEMP/filmr-jvm"
           printf '1\n00:00:00,000 --> 00:00:01,500\nاختبار الترجمة\n' > "$T/arabic.srt"
           ffmpeg -v error -f lavfi -i color=c=black:s=1280x720:r=5:d=2 \
