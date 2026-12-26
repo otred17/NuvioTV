@@ -212,6 +212,7 @@ fun StreamScreen(
     fun openExternalInBrowser(playbackInfo: StreamPlaybackInfo): Boolean {
         if (!playbackInfo.isExternal) return false
         val url = playbackInfo.url?.takeIf { it.isNotBlank() } ?: return false
+        if (com.nuvio.tv.ui.screens.player.OfficialEmbeddedPlayerActivity.open(context, url)) return true
         val browserIntent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
             .addCategory(Intent.CATEGORY_BROWSABLE)
         val openedInBrowser = runCatching {

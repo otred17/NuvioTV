@@ -854,13 +854,17 @@ private fun PlayerRuntimeController.openExternalStreamInBrowser(
         return true
     }
 
-    val browserIntent = Intent(Intent.ACTION_VIEW, Uri.parse(externalUrl))
+    val browserIntent = if (com.nuvio.tv.data.repository.OfficialTurkishCatalog.isEmbeddedUrl(externalUrl)) {
+        Intent(context, OfficialEmbeddedPlayerActivity::class.java).putExtra(OfficialEmbeddedPlayerActivity.EXTRA_URL, externalUrl)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    } else Intent(Intent.ACTION_VIEW, Uri.parse(externalUrl))
         .addCategory(Intent.CATEGORY_BROWSABLE)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
     runCatching {
         context.startActivity(browserIntent)
     }.onSuccess {
+        if (com.nuvio.tv.data.repository.OfficialTurkishCatalog.isEmbeddedUrl(externalUrl)) setPlaybackPaused(true)
         _uiState.update {
             if (fromEpisodePanel) {
                 it.copy(

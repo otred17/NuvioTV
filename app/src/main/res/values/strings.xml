@@ -3667,4 +3667,6 @@
     <string name="filmr_repo_partial_error">Downloaded %1$d of %2$d extensions. Unavailable lists: %3$d. Invalid entries: %4$d. Refresh to retry.</string>
     <string name="stream_quality_up_to">Up to %1$s</string>
     <string name="player_torrent_start_timeout">Torrent metadata is taking too long. Try another source or try again.</string>
+    <string name="official_turkish_embed_title">Çukur · official player</string>
+    <string name="official_turkish_embed_detail">Official YouTube player inside Filmr. Turkish original; Arabic captions requested if available. Actual quality depends on the provider.</string>
 </resources>

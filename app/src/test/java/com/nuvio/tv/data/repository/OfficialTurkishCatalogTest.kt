@@ -32,6 +32,17 @@ class OfficialTurkishCatalogTest {
         assertFalse(OfficialTurkishCatalog.isWatchUrl("https://www.showtv.com.tr.example.org/"))
     }
 
+    @Test fun verifiedEmbedOnlyForExactEpisode() {
+        val first = requireNotNull(OfficialTurkishCatalog.match("series", "tt7431994:1:1", null, null))
+        val third = requireNotNull(OfficialTurkishCatalog.match("series", "tmdb:74823:1:3", null, null))
+        val other = requireNotNull(OfficialTurkishCatalog.match("series", "tt7431994:2:1", null, null))
+        assertEquals("https://www.youtube.com/embed/v17q8aLduHE", OfficialTurkishCatalog.embeddedUrl(first))
+        assertEquals("https://www.youtube.com/embed/lJ0wy9do0GY", OfficialTurkishCatalog.embeddedUrl(third))
+        assertNull(OfficialTurkishCatalog.embeddedUrl(other))
+        assertFalse(OfficialTurkishCatalog.isEmbeddedUrl("https://www.youtube.com.example.org/embed/v17q8aLduHE"))
+        assertTrue(OfficialTurkishCatalog.isEmbeddedUrl(requireNotNull(OfficialTurkishCatalog.embeddedUrl(first))))
+    }
+
     @Test fun exactOfficialLinksAtSeasonBoundaries() {
         val cases = listOf(Triple(1, 1, "44178"), Triple(1, 33, "59998"),
             Triple(2, 1, "63256"), Triple(2, 34, "78718"), Triple(3, 1, "83298"),

@@ -32,5 +32,12 @@ internal object OfficialTurkishCatalog {
         val absolute = seasonCounts.take(s - 1).sum() + e
         return Match(absolute, episodes[absolute])
     }
+    private val officialVideos = mapOf(1 to "v17q8aLduHE", 3 to "lJ0wy9do0GY")
+    fun embeddedUrl(match: Match): String? =
+        officialVideos[match.absolute]?.let { "https://www.youtube.com/embed/$it" }
+
+    fun isEmbeddedUrl(url: String): Boolean =
+        officialVideos.values.any { url == "https://www.youtube.com/embed/$it" }
+
     fun isWatchUrl(url: String): Boolean = url == SHOW_TV || url == SHAHID || url in episodes.values
 }

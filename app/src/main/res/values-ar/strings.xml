@@ -3698,4 +3698,6 @@
     <string name="filmr_repo_partial_error">تم تنزيل %1$d من %2$d إضافات. قوائم تعذّر فتحها: %3$d. عناصر غير صالحة: %4$d. حدّث المستودع لإعادة المحاولة.</string>
     <string name="stream_quality_up_to">حتى %1$s</string>
     <string name="player_torrent_start_timeout">استغرق جلب بيانات التورنت وقتًا طويلًا. جرّب مصدرًا آخر أو أعد المحاولة.</string>
+    <string name="official_turkish_embed_title">الحفرة · المشغل الرسمي</string>
+    <string name="official_turkish_embed_detail">مشغل يوتيوب الرسمي داخل Filmr. الصوت التركي الأصلي، وتُطلب الترجمة العربية عند توفرها. الجودة الفعلية حسب المصدر.</string>
 </resources>
