@@ -1381,7 +1381,7 @@
     <string name="tmdb_title">إثراء بيانات TMDB</string>
     <string name="tmdb_subtitle">اختر حقول البيانات الوصفية التي تُجلَب من TMDB</string>
     <string name="tmdb_enable_title">تفعيل إثراء TMDB</string>
-    <string name="tmdb_enable_subtitle">استخدام TMDB كمصدر للبيانات الوصفية لإثراء بيانات الإضافات</string>
+    <string name="tmdb_enable_subtitle">استخدام TMDB لإثراء الأفلام والمسلسلات غير الأنمي؛ ترتيب الأنمي من MyAnimeList عند التحقق من المطابقة</string>
     <string name="tmdb_modern_home_title">تفعيل في الواجهة الحديثة</string>
     <string name="tmdb_modern_home_subtitle">تطبيق إثراء TMDB أيضًا على المحتوى المميز والبطاقات المُركَّز عليها في الواجهة الحديثة</string>
     <string name="tmdb_enrich_continue_watching_title">إثراء متابعة المشاهدة</string>
@@ -1401,7 +1401,7 @@
     <string name="tmdb_networks_title">القنوات</string>
     <string name="tmdb_networks_subtitle">القنوات مع الشعارات من TMDB</string>
     <string name="tmdb_episodes_title">الحلقات</string>
-    <string name="tmdb_episodes_subtitle">عناوين الحلقات، الملخصات، الصور المصغرة، ومدة العرض من TMDB</string>
+    <string name="tmdb_episodes_subtitle">بيانات حلقات المسلسلات غير الأنمي من TMDB</string>
     <string name="tmdb_season_posters_subtitle">ملصقات مواسم من TMDB لتبويبات المواسم في صفحة التفاصيل</string>
     <string name="tmdb_season_posters_title">ملصقات المواسم</string>
     <string name="tmdb_trailers_title">الإعلانات</string>

@@ -1596,7 +1596,7 @@
     <string name="tmdb_title">TMDB Enrichment</string>
     <string name="tmdb_subtitle">Choose which metadata fields should come from TMDB</string>
     <string name="tmdb_enable_title">Enable TMDB Enrichment</string>
-    <string name="tmdb_enable_subtitle">Use TMDB as a metadata source to enhance addon data</string>
+    <string name="tmdb_enable_subtitle">Enrich non-anime movies and series with TMDB; verified anime episode order uses MyAnimeList</string>
     <string name="tmdb_modern_home_title">Enable on Modern Home</string>
     <string name="tmdb_modern_home_subtitle">Also apply TMDB enrichment to Modern Home hero and focused cards</string>
     <string name="tmdb_enrich_continue_watching_title">Enrich Continue Watching</string>
@@ -1616,7 +1616,7 @@
     <string name="tmdb_networks_title">Networks</string>
     <string name="tmdb_networks_subtitle">Networks with logos from TMDB</string>
     <string name="tmdb_episodes_title">Episodes</string>
-    <string name="tmdb_episodes_subtitle">Episode titles, overviews, thumbnails, and runtime from TMDB</string>
+    <string name="tmdb_episodes_subtitle">Episode titles, overviews, thumbnails and runtime for non-anime series</string>
     <string name="tmdb_season_posters_title">Season Posters</string>
     <string name="tmdb_season_posters_subtitle">Season posters from TMDB for the season tabs on the details page</string>
     <string name="tmdb_trailers_title">Trailers</string>

@@ -373,16 +373,24 @@ class MalCatalogService @Inject constructor(
                     val imdb = meta.imdbId?.takeIf { it.startsWith("tt") } ?: meta.id.takeIf { it.startsWith("tt") }
                         ?: if (meta.id.startsWith("tmdb:")) meta.id.substringAfter("tmdb:").toIntOrNull()
                             ?.let { tmdbService.tmdbToImdb(it, meta.apiType) } else null
-                    val ids = if (nativeMalId != null) null else imdb?.let { simklResolver.resolveIds("imdb", it) }
+                    val source = meta.id.substringBefore(':').lowercase(java.util.Locale.ROOT)
+                    val sourceId = meta.id.substringAfter(':', "").takeIf { it.toIntOrNull()?.let { n -> n > 0 } == true }
+                    val nativeAnime = source in setOf("kitsu", "anilist") && sourceId != null
+                    val ids = when {
+                        nativeMalId != null -> null
+                        nativeAnime -> simklResolver.resolveIds(source, sourceId!!, "anime")
+                        else -> imdb?.let { simklResolver.resolveIds("imdb", it) }
+                    }
                     if (nativeMalId == null && ids?.type != "anime") return@withTimeoutOrNull meta
                     val malId = nativeMalId ?: ids?.mal?.toIntOrNull() ?: return@withTimeoutOrNull meta
                     val response = malRequests.withPermit { malApi.details(settings.clientId, malId) }
                     val count = response.body()?.takeIf { response.isSuccessful && it.id == malId && it.mediaType == "tv" }
                         ?.numEpisodes?.takeIf { it > 0 } ?: return@withTimeoutOrNull meta
-                    val coordinates = if (nativeMalId != null) {
+                    val coordinates = if (nativeMalId != null || nativeAnime) {
+                        val prefix = if (nativeMalId != null) "mal:$malId:" else "$source:$sourceId:"
                         meta.videos.mapNotNull { video ->
-                            val ordinal = video.id.takeIf { it.startsWith("mal:$malId:") }
-                                ?.substringAfterLast(':')?.toIntOrNull()
+                            val ordinal = video.id.takeIf { it.startsWith(prefix) }
+                                ?.removePrefix(prefix)?.toIntOrNull()
                             ordinal?.let { video.id to it }
                         }
                     } else {
