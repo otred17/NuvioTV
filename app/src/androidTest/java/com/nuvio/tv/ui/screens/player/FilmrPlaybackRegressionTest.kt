@@ -56,10 +56,18 @@ class FilmrPlaybackRegressionTest {
             TorrentProfile.BALANCED, TorrentCacheSize.MEMORY_ONLY, MinTorrentMemoryStorageBytes))
         try {
             // Prove the emulator can reach the two fixture sockets before involving JNI.
-            for (port in listOf(19681, 19682)) {
-                java.net.Socket().use { it.connect(java.net.InetSocketAddress("10.0.2.2", port), 5_000) }
+            val peerHost = instrumentation.context.assets.open("filmr-test-peer.txt")
+                .bufferedReader().use { it.readText().trim() }
+            for ((host, port) in listOf(peerHost to 19681, "10.0.2.2" to 19682)) {
+                java.net.Socket().use { it.connect(java.net.InetSocketAddress(host, port), 5_000) }
             }
-            val torrentId = withTimeout(90_000L) { engine.addMagnet(magnet) }
+            android.util.Log.i("FilmrTorrentTest", "Tracker and peer TCP reachable")
+            val torrentId = try {
+                withTimeout(90_000L) { engine.addMagnet(magnet) }
+            } catch (error: Exception) {
+                android.util.Log.e("FilmrTorrentTest", "Magnet metadata failed; stats=${engine.stats.value}", error)
+                throw error
+            }
             android.util.Log.i("FilmrTorrentTest", "Magnet metadata ready")
             val route = withTimeout(30_000L) {
                 engine.prepareStream(torrentId = torrentId, fileIndex = 0, filenameHint = "filmr-playback-fixture.mp4")

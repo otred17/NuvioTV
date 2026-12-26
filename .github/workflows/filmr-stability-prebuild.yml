@@ -152,5 +152,5 @@ jobs:
         run: |
           if test -f "$RUNNER_TEMP/torrent-fixture.log"; then tail -200 "$RUNNER_TEMP/torrent-fixture.log"; fi
           if test -f "$RUNNER_TEMP/emulator.log"; then tail -80 "$RUNNER_TEMP/emulator.log"; fi
-          if adb get-state 2>/dev/null | grep -q device; then adb logcat -d -t 2000 | grep -Ei 'FilmrTorrentTest|NuvioEngine|torrent|FATAL EXCEPTION' | tail -200 || true; fi
+          if adb get-state 2>/dev/null | grep -q device; then adb logcat -d | grep -Ei 'FilmrTorrentTest|NuvioEngine|torrent|FATAL EXCEPTION' | tail -200 || true; fi
 
