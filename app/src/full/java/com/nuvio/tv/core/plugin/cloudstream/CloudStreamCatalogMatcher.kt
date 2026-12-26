@@ -10,7 +10,8 @@ internal data class CloudStreamCatalog(
     val seasons: List<CloudStreamSeason>,
     val originalLanguage: String? = null,
     val genreIds: Set<Int> = emptySet(),
-    val originCountries: Set<String> = emptySet()
+    val originCountries: Set<String> = emptySet(),
+    val originalTitle: String? = null
 )
 internal data class CloudStreamScope(val season: Int? = null, val part: Int? = null)
 internal data class CloudStreamTitleMatch(val scope: CloudStreamScope, val score: Int)
@@ -19,6 +20,8 @@ internal data class CloudStreamEpisode(val season: Int?, val number: Int?)
 internal object CloudStreamCatalogMatcher {
     private val seasonPattern = Regex("""(?iu)(?<![\p{L}\d])(?:season|temporada|s|الموسم|موسم)\s*0*(\d{1,3})(?![\p{L}\d])""")
     private val ordinalSeason = Regex("""(?iu)(?<!\d)(\d{1,3})(?:st|nd|rd|th)\s+season\b""")
+    private val turkishPrefixSeason = Regex("""(?iu)(?<![\p{L}\d])sezon\s*0*(\d{1,3})(?![\p{L}\d])""")
+    private val turkishSeason = Regex("""(?iu)(?<!\d)(\d{1,3})\.?\s+sezon\b""")
     private val japaneseSeason = Regex("""第\s*(\d{1,3})\s*期""")
     private val arabicOrdinals = listOf("الاول", "الثاني", "الثالث", "الرابع", "الخامس", "السادس", "السابع", "الثامن", "التاسع", "العاشر")
     private val arabicSeason = Regex("""(?:الموسم|موسم)\s+(${arabicOrdinals.joinToString("|")})(?!\p{L})""")
@@ -28,7 +31,7 @@ internal object CloudStreamCatalogMatcher {
     private val languageTags = Regex("""(?iu)(?<!\p{L})(?:مترجم|مدبلج|انمي|مسلسل|فيلم|subbed|dubbed|arabic|latino|castellano|vostfr)(?!\p{L})""")
 
     private fun text(value: String): String = Normalizer.normalize(value, Normalizer.Form.NFKC)
-        .lowercase(Locale.ROOT).map { c ->
+        .lowercase(Locale.ROOT).replace("\u0307", "").map { c ->
             val d = Character.digit(c, 10)
             when {
                 d >= 0 -> ('0'.code + d).toChar()
@@ -42,11 +45,11 @@ internal object CloudStreamCatalogMatcher {
         .replace(Regex("""[^\p{L}\p{N}]+"""), " ").trim()
 
     private data class Parsed(val title: String, val season: Int?, val part: Int?, val valid: Boolean)
-    private fun parse(value: String): Parsed {
+    private fun parse(value: String, turkish: Boolean = false): Parsed {
         var raw = text(value)
         val seasons = mutableSetOf<Int>()
         val parts = mutableSetOf<Int>()
-        listOf(seasonPattern, ordinalSeason, japaneseSeason).forEach { pattern ->
+        (listOf(seasonPattern, ordinalSeason, japaneseSeason) + if (turkish) listOf(turkishSeason, turkishPrefixSeason) else emptyList()).forEach { pattern ->
             pattern.findAll(raw).forEach { it.groupValues[1].toIntOrNull()?.let(seasons::add) }
             raw = raw.replace(pattern, " ")
         }
@@ -60,32 +63,37 @@ internal object CloudStreamCatalogMatcher {
             seasons.size <= 1 && parts.size <= 1 && parts.none { it <= 0 })
     }
 
+    private fun matchKey(value: String, catalog: CloudStreamCatalog): String =
+        if (isCloudStreamTurkish(catalog.originalLanguage)) value.map {
+            when (it) { 'ç' -> 'c'; 'ğ' -> 'g'; 'ı' -> 'i'; 'ö' -> 'o'; 'ş' -> 's'; 'ü' -> 'u'; else -> it }
+        }.joinToString("") else value
+
     fun baseTitles(catalog: CloudStreamCatalog): List<String> = catalog.titles
         .map(String::trim).filter(String::isNotEmpty).filter {
-            val p = parse(it)
+            val p = parse(it, isCloudStreamTurkish(catalog.originalLanguage))
             p.valid && p.season == null && p.part == null
         }.distinctBy(::normalized)
 
     fun matchTitle(candidate: String, candidateYear: Int?, catalog: CloudStreamCatalog,
                    requestedSeason: Int?, movie: Boolean): CloudStreamTitleMatch? {
         if (movie) {
-            val name = normalized(candidate)
-            if (name.isEmpty() || catalog.titles.none { normalized(it) == name }) return null
+            val name = matchKey(normalized(candidate), catalog)
+            if (name.isEmpty() || catalog.titles.none { matchKey(normalized(it), catalog) == name }) return null
             if (candidateYear != null && catalog.year != null &&
                 kotlin.math.abs(candidateYear - catalog.year) > 1) return null
             return CloudStreamTitleMatch(CloudStreamScope(), 50)
         }
-        val parsed = parse(candidate)
+        val parsed = parse(candidate, isCloudStreamTurkish(catalog.originalLanguage))
         if (!parsed.valid) return null
-        val titles = baseTitles(catalog).map(::normalized).filter(String::isNotEmpty).toSet()
+        val titles = baseTitles(catalog).map { matchKey(normalized(it), catalog) }.filter(String::isNotEmpty).toSet()
         if (titles.isEmpty()) return null
         var scope = parsed.season
-        var base = parsed.title
+        var base = matchKey(parsed.title, catalog)
         // Named seasons ("Final Season", for example) must be backed by TMDB,
         // and must be attached to a known title, not matched standalone.
         if (base !in titles) {
             val named = catalog.seasons.mapNotNull { s ->
-                val suffix = s.name?.let(::parse)?.title?.takeIf(String::isNotEmpty) ?: return@mapNotNull null
+                val suffix = s.name?.let { parse(it, isCloudStreamTurkish(catalog.originalLanguage)) }?.title?.let { matchKey(it, catalog) }?.takeIf(String::isNotEmpty) ?: return@mapNotNull null
                 if (suffix in titles || !base.endsWith(" $suffix")) return@mapNotNull null
                 val prefix = base.removeSuffix(" $suffix")
                 if (prefix in titles) s.number to prefix else null
@@ -149,7 +157,8 @@ internal object CloudStreamCatalogMatcher {
     }
 
     fun episodeIndex(entries: List<CloudStreamEpisode>, season: Int?, episode: Int?,
-                     seasons: List<CloudStreamSeason>, scope: CloudStreamScope = CloudStreamScope()): Int? {
+                     seasons: List<CloudStreamSeason>, scope: CloudStreamScope = CloudStreamScope(),
+                     maxBroadcastEpisodes: Int? = null): Int? {
         val requested = episode?.takeIf { it > 0 } ?: return null
         if (entries.isEmpty()) return null
         val mapped = if (season == null) relativeNumber(requested, seasons) else null
@@ -159,6 +168,9 @@ internal object CloudStreamCatalogMatcher {
         val numbers = entries.mapNotNull { it.number }
         val flat = entries.all { it.season == null || it.season == 1 }
         val uniqueNumbers = numbers.size == entries.size && numbers.distinct().size == numbers.size
+        // A flat provider list longer than the complete verified broadcast catalog
+        // may use split episodes (e.g. a regional edit). Never guess its offset.
+        if (maxBroadcastEpisodes != null && flat && scope.season == null && (entries.size > maxBroadcastEpisodes || numbers.any { it > maxBroadcastEpisodes })) return null
         val seasonCount = seasons.singleOrNull { it.number == targetSeason }?.count
         if (seasonCount != null && targetEpisode > seasonCount) return null
         // A reset-numbered later part is ambiguous; never map E1 of Part 2 to E1

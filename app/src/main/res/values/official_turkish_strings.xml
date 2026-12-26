@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="official_turkish_showtv">Show TV · Official website</string>
+    <string name="official_turkish_exact">Original episode %1$d · Opens official site; audio, subtitles and resolution depend on provider</string>
+    <string name="official_turkish_select">Select original episode %1$d on the official site · Not a direct video</string>
+    <string name="official_turkish_shahid">Shahid · Official website</string>
+    <string name="official_turkish_shahid_detail">Different episode numbering · Select episode on site; availability, tracks and subscription depend on provider</string>
+    <string name="official_turkish_open_failed">No compatible app to open the official website</string>
+</resources>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="official_turkish_showtv">Show TV · الموقع الرسمي</string>
+    <string name="official_turkish_exact">الحلقة الأصلية %1$d · تفتح الموقع الرسمي؛ الصوت والترجمة والجودة حسب المصدر</string>
+    <string name="official_turkish_select">اختر الحلقة الأصلية %1$d في الموقع الرسمي · ليس رابط فيديو مباشر</string>
+    <string name="official_turkish_shahid">شاهد · الموقع الرسمي</string>
+    <string name="official_turkish_shahid_detail">ترقيم الحلقات مختلف · اختر الحلقة من الموقع؛ التوفر والصوت والترجمة والاشتراك حسب المصدر</string>
+    <string name="official_turkish_open_failed">لا يوجد تطبيق متوافق لفتح الموقع الرسمي</string>
+</resources>

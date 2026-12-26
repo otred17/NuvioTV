@@ -3,6 +3,7 @@
 package com.nuvio.tv.ui.screens.stream
 
 import com.nuvio.tv.core.translate.rememberTranslatedDescription
+import com.nuvio.tv.data.repository.OfficialTurkishCatalog
 
 import com.nuvio.tv.ui.util.towardEnd
 import com.nuvio.tv.ui.util.isRtlLayout
@@ -216,6 +217,10 @@ fun StreamScreen(
         val openedInBrowser = runCatching {
             context.startActivity(browserIntent)
         }.isSuccess
+        if (OfficialTurkishCatalog.isWatchUrl(url)) {
+            if (!openedInBrowser) Toast.makeText(context, R.string.official_turkish_open_failed, Toast.LENGTH_LONG).show()
+            return true // A website must never be handed to a direct-media player.
+        }
         if (!openedInBrowser) {
             // The external player records the provider after its own launch succeeds.
             launchExternalPlayer(playbackInfo)

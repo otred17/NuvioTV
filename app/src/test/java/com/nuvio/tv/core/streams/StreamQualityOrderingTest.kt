@@ -52,4 +52,10 @@ class StreamQualityOrderingTest {
         ))
         assertEquals(null, MediaQualityParser.dash("""<MPD><Representation bandwidth="1080"/></MPD>""".toByteArray()))
     }
+    @Test fun externalOfficialPageDoesNotInventQuality() {
+        val page = stream("Show TV", null).copy(externalUrl = "https://www.showtv.com.tr/dizi/tanitim/cukur/2076")
+        val hd = stream("media", "1080p")
+        assertEquals(null, reportedStreamHeight(page))
+        assertEquals(listOf(hd, page), sortStreamsByQuality(listOf(page, hd)))
+    }
 }

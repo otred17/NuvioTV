@@ -58,6 +58,24 @@ internal fun cloudStreamParallelism(lowMemory: Boolean, totalRamMb: Long, memory
 internal data class CloudStreamRoute(val movie: Boolean, val anime: Boolean?, val turkish: Boolean)
 internal data class CloudStreamProviderProfile(val types: Set<String>, val language: String?)
 
+internal fun isCloudStreamTurkish(language: String?): Boolean =
+    language?.trim()?.lowercase(java.util.Locale.ROOT)?.substringBefore('-') in setOf("tr", "tur", "turkish")
+
+/** Prefer the original Turkish spelling on Turkish providers, Arabic aliases on Arabic providers.
+ * Keep every alias as fallback and do not reorder non-Turkish catalog searches. */
+internal fun cloudStreamSearchTitles(catalog: CloudStreamCatalog, titles: List<String>, language: String?): List<String> {
+    if (!isCloudStreamTurkish(catalog.originalLanguage)) return titles
+    val lang = language?.trim()?.lowercase(java.util.Locale.ROOT)?.substringBefore('-')
+    val preferred = when {
+        isCloudStreamTurkish(lang) -> catalog.originalTitle?.let { original ->
+            titles.firstOrNull { it.equals(original.trim(), true) }
+        }
+        lang in setOf("ar", "ara", "arabic") -> titles.firstOrNull { it.any { c -> c in '\u0600'..'\u06FF' } }
+        else -> null
+    }
+    return if (preferred == null) titles else listOf(preferred) + titles.filterNot { it == preferred }
+}
+
 internal fun cloudStreamRoute(mediaType: String, catalog: CloudStreamCatalog?): CloudStreamRoute {
     val language = catalog?.originalLanguage?.lowercase(java.util.Locale.ROOT)
     val genres = catalog?.genreIds.orEmpty()
@@ -68,7 +86,7 @@ internal fun cloudStreamRoute(mediaType: String, catalog: CloudStreamCatalog?): 
         else -> null // non-Japanese animation is not automatically anime or live action
     }
     return CloudStreamRoute(mediaType.equals("movie", true), anime,
-        language == "tr" || catalog?.originCountries.orEmpty().any { it.equals("TR", true) })
+        isCloudStreamTurkish(language) || catalog?.originCountries.orEmpty().any { it.equals("TR", true) })
 }
 
 private val animeTypes = setOf("anime", "animemovie", "ova")
@@ -95,7 +113,7 @@ internal fun cloudStreamSpecialist(
     val animeHint = Regex("""(?iu)(?:\banime\b|أنمي|انمي|أنيمي)""").containsMatchIn(hint)
     val turkishHint = Regex("""(?iu)(?:\bturkish\b|\btürk\b|\bdizi\b|تركي|تركية)""").containsMatchIn(hint)
     if (route.anime == true) return (types.isNotEmpty() && types.all { it in animeTypes }) || animeHint
-    if (route.turkish && route.anime != true) return turkishHint || profile?.language?.equals("tr", true) == true
+    if (route.turkish && route.anime != true) return turkishHint || isCloudStreamTurkish(profile?.language)
     // Do not infer a specialism from a mixed provider's name or an ambiguous type.
     if (route.anime == null || types.isEmpty()) return false
     return if (route.movie) types.all { it == "movie" }

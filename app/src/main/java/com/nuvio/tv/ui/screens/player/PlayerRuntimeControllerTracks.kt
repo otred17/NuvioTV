@@ -1286,11 +1286,8 @@ internal fun PlayerRuntimeController.applyPersistedTrackPreference(
 
 internal fun PlayerRuntimeController.subtitleLanguageTargets(): List<String> {
     val style = _uiState.value.subtitleStyle
-    val preferred = style.preferredLanguage.lowercase()
-    if (preferred == "none") return emptyList()
-    val secondary = style.secondaryPreferredLanguage?.lowercase()
-    return (if (style.isPreferredLanguageSystemDefault && isTurkishOriginal(contentLanguage))
-        listOfNotNull("ar", preferred, secondary) else listOfNotNull(preferred, secondary)).distinct()
+    return preferredSubtitleLanguages(style.preferredLanguage, style.secondaryPreferredLanguage,
+        style.isPreferredLanguageSystemDefault, contentLanguage)
 }
 
 internal fun PlayerRuntimeController.findBestInternalSubtitleTrackIndex(

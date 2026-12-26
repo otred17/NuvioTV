@@ -63,7 +63,7 @@ class CloudStreamIdentityLookup @Inject constructor(
                         body.seasons.orEmpty().mapNotNull {
                             CloudStreamSeason(it.number ?: return@mapNotNull null, it.count, it.airDate?.take(4)?.toIntOrNull(), it.name)
                         }, body.originalLanguage, body.genres.orEmpty().map { it.id }.toSet(),
-                        body.originCountries.orEmpty().toSet())
+                        body.originCountries.orEmpty().toSet(), body.originalName ?: body.originalTitle)
                 }
             } catch (e: CancellationException) {
                 throw e

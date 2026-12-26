@@ -207,7 +207,7 @@ class ExternalExtensionRunner @Inject constructor(
     ): List<LocalScraperResult> = coroutineScope {
         val tmdbIdInt = tmdbId.toIntOrNull()?.takeIf { it > 0 } ?: return@coroutineScope emptyList()
         val isMovie = mediaType.lowercase() == "movie"
-        val identity = if (!isMovie && (season == null || season > 1))
+        val identity = if (!isMovie && (season == null || season > 1 || tmdbIdInt == 74823))
             async(Dispatchers.IO) { identityLookup.get(tmdbId, mediaType) } else null
         val type = if (isMovie) "movie" else "tv"
 
@@ -231,7 +231,7 @@ class ExternalExtensionRunner @Inject constructor(
 
         if (loadResponse != null) {
             Log.d(TAG, "TmdbProvider ${api.name}: loaded ${loadResponse.javaClass.simpleName}")
-            val data = extractData(loadResponse, mediaType, season, episode, identity?.await()?.seasons.orEmpty())
+            val data = extractData(loadResponse, mediaType, season, episode, identity?.await()?.seasons.orEmpty(), maxBroadcastEpisodes = if (tmdbIdInt == 74823) 131 else null)
             if (data != null) {
                 Log.d(TAG, "TmdbProvider ${api.name}: loadLinks data=${data.take(200)}")
                 return@coroutineScope executeTmdbLoadLinks(api, data, onPartial)
@@ -256,7 +256,7 @@ class ExternalExtensionRunner @Inject constructor(
         } catch (e: Error) { null }
 
         if (fallbackResponse != null) {
-            val data = extractData(fallbackResponse, mediaType, season, episode, identity?.await()?.seasons.orEmpty())
+            val data = extractData(fallbackResponse, mediaType, season, episode, identity?.await()?.seasons.orEmpty(), maxBroadcastEpisodes = if (tmdbIdInt == 74823) 131 else null)
             if (data != null) {
                 Log.d(TAG, "TmdbProvider ${api.name}: fallback loadLinks data=${data.take(200)}")
                 return@coroutineScope executeTmdbLoadLinks(api, data, onPartial)
@@ -339,7 +339,10 @@ class ExternalExtensionRunner @Inject constructor(
         val requestedSeason = season ?: episode?.let {
             CloudStreamCatalogMatcher.relativeNumber(it, catalog.seasons)?.first
         }
-        val titles = if (movie) catalog.titles else CloudStreamCatalogMatcher.baseTitles(catalog)
+        val providerLanguage = runCatching { api.lang }.getOrNull()
+        val turkishProvider = isCloudStreamTurkish(catalog.originalLanguage) && isCloudStreamTurkish(providerLanguage)
+        val titles = cloudStreamSearchTitles(catalog,
+            if (movie) catalog.titles else CloudStreamCatalogMatcher.baseTitles(catalog), providerLanguage)
         val primary = titles.firstOrNull() ?: return emptyList()
         onStep("Identity: $primary (${titles.size} aliases); target S${requestedSeason}E${episode}")
         val seenUrls = mutableSetOf<String>()
@@ -388,7 +391,7 @@ class ExternalExtensionRunner @Inject constructor(
                 // A scoped search result with a generic loaded page may still
                 // contain explicit S/E coordinates, but not an assumed S1 list.
                 val scope = loadedMatch.scope.copy(part = loadedMatch.scope.part ?: searchMatch.scope.part)
-                var data = extractData(response, mediaType, season, episode, catalog.seasons, scope)
+                var data = extractData(response, mediaType, season, episode, catalog.seasons, scope, maxBroadcastEpisodes = if (tmdbId == "74823") 131 else null)
                 // Some split-cour catalogs number Part 2 from 1. Never infer an
                 // offset from list size. Use unique official episode titles only
                 // when the loaded page itself establishes the requested season.
@@ -419,6 +422,10 @@ class ExternalExtensionRunner @Inject constructor(
             var matched = resolve(first, limit = 2)
             if (matched == null && !first.hostUnreachable && !first.unsupported && loadAttempts < 8) {
                 val queries = buildList {
+                    if (turkishProvider && !movie && requestedSeason != null && requestedSeason > 1) {
+                        add("$primary $requestedSeason. Sezon")
+                        add("$primary Sezon $requestedSeason")
+                    }
                     addAll(titles.drop(1).take(2))
                     if (!movie && requestedSeason != null && requestedSeason > 1) {
                         add("$primary Season $requestedSeason")
@@ -550,15 +557,16 @@ class ExternalExtensionRunner @Inject constructor(
         season: Int?,
         episode: Int?,
         seasons: List<CloudStreamSeason>,
-        scope: CloudStreamScope = CloudStreamScope()
+        scope: CloudStreamScope = CloudStreamScope(),
+        maxBroadcastEpisodes: Int? = null
     ): String? {
         val movie = mediaType.equals("movie", true)
         return when (response) {
             is MovieLoadResponse -> if (movie) response.dataUrl else null
             is LiveStreamLoadResponse -> if (!movie && episode == null) response.dataUrl else null
-            is TvSeriesLoadResponse -> if (!movie) findEpisode(response.episodes, season, episode, seasons, scope)?.data else null
+            is TvSeriesLoadResponse -> if (!movie) findEpisode(response.episodes, season, episode, seasons, scope, maxBroadcastEpisodes)?.data else null
             is AnimeLoadResponse -> if (!movie) response.episodes.values.firstNotNullOfOrNull {
-                findEpisode(it, season, episode, seasons, scope)?.data
+                findEpisode(it, season, episode, seasons, scope, maxBroadcastEpisodes)?.data
             } else null
             else -> null
         }
@@ -580,10 +588,10 @@ class ExternalExtensionRunner @Inject constructor(
 
     private fun findEpisode(
         episodes: List<Episode>, season: Int?, episode: Int?, seasons: List<CloudStreamSeason>,
-        scope: CloudStreamScope
+        scope: CloudStreamScope, maxBroadcastEpisodes: Int?
     ): Episode? {
         val index = CloudStreamCatalogMatcher.episodeIndex(
-            episodes.map { CloudStreamEpisode(it.season, it.episode) }, season, episode, seasons, scope
+            episodes.map { CloudStreamEpisode(it.season, it.episode) }, season, episode, seasons, scope, maxBroadcastEpisodes
         ) ?: return null
         return episodes.getOrNull(index)?.takeIf { it.data.isNotBlank() }
     }

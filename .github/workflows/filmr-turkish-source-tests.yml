@@ -1,0 +1,72 @@
+name: Filmr Turkish source JVM tests (no APK)
+
+on:
+  push:
+    branches: [filmr-next-cumulative-20261226]
+    paths:
+      - 'app/src/**'
+      - '.github/workflows/filmr-turkish-source-tests.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pure-kotlin-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install pinned JVM test tools
+        run: |
+          set -eu
+          mkdir -p "$RUNNER_TEMP/filmr-jvm"
+          cd "$RUNNER_TEMP/filmr-jvm"
+          curl --fail --location --retry 2 --max-time 120 https://github.com/JetBrains/kotlin/releases/download/v2.3.0/kotlin-compiler-2.3.0.zip -o kotlin.zip
+          unzip -q kotlin.zip
+          curl --fail --location --retry 2 --max-time 60 https://repo.maven.apache.org/maven2/junit/junit/4.13.2/junit-4.13.2.jar -o junit.jar
+          curl --fail --location --retry 2 --max-time 60 https://repo.maven.apache.org/maven2/org/hamcrest/hamcrest-core/1.3/hamcrest-core-1.3.jar -o hamcrest.jar
+      - name: Compile and run existing pure Kotlin source and tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          T="$RUNNER_TEMP/filmr-jvm"
+          MAIN=app/src/main/java/com/nuvio/tv
+          FULL=app/src/full/java/com/nuvio/tv
+          TEST=app/src/test/java/com/nuvio/tv
+          TEST_FULL=app/src/testFull/java/com/nuvio/tv
+          # Extract only the actual constants from the Android DataStore source.
+          # No Android mock or replacement of the language selection logic.
+          python3 - "$MAIN/data/local/PlayerSettingsDataStore.kt" "$T/LanguageConstants.kt" <<'PY'
+          import re, sys
+          from pathlib import Path
+          source = Path(sys.argv[1]).read_text()
+          forced = re.search(r'^const val SUBTITLE_LANGUAGE_FORCED = "[^"]+"', source, re.M)
+          audio = re.search(r'^object AudioLanguageOption \{\n.*?^\}', source, re.M | re.S)
+          assert forced and audio
+          Path(sys.argv[2]).write_text("package com.nuvio.tv.data.local\n" + forced.group() + "\n" + audio.group() + "\n")
+          PY
+          "$T/kotlinc/bin/kotlinc" -jvm-target 17 -cp "$T/junit.jar:$T/hamcrest.jar" -include-runtime -d "$T/tests.jar" \
+            "$T/LanguageConstants.kt" \
+            "$MAIN/data/repository/OfficialTurkishCatalog.kt" \
+            "$MAIN/ui/screens/player/PlayerLanguagePreferences.kt" \
+            "$MAIN/core/streams/MediaQualityParser.kt" \
+            "$FULL/core/plugin/cloudstream/CloudStreamCatalogMatcher.kt" \
+            "$FULL/core/plugin/cloudstream/CloudStreamPartialPolicy.kt" \
+            "$TEST/data/repository/OfficialTurkishCatalogTest.kt" \
+            "$TEST/ui/screens/player/TurkishPlaybackPreferencesTest.kt" \
+            "$TEST/core/streams/MediaQualityParserTest.kt" \
+            "$TEST_FULL/core/plugin/cloudstream/TurkishCatalogMatchingTest.kt" \
+            "$TEST_FULL/core/plugin/cloudstream/CloudStreamCatalogMatcherTest.kt" \
+            "$TEST_FULL/core/plugin/cloudstream/CloudStreamPartialPolicyTest.kt"
+          java -cp "$T/tests.jar:$T/junit.jar:$T/hamcrest.jar" org.junit.runner.JUnitCore \
+            com.nuvio.tv.data.repository.OfficialTurkishCatalogTest \
+            com.nuvio.tv.ui.screens.player.TurkishPlaybackPreferencesTest \
+            com.nuvio.tv.core.streams.MediaQualityParserTest \
+            com.nuvio.tv.core.plugin.cloudstream.TurkishCatalogMatchingTest \
+            com.nuvio.tv.core.plugin.cloudstream.CloudStreamCatalogMatcherTest \
+            com.nuvio.tv.core.plugin.cloudstream.CloudStreamPartialPolicyTest
